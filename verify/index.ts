@@ -1,0 +1,291 @@
+// Each import names the one file it needs, so the published package carries only what the checker runs.
+import { canonicalJson, contentDigest, ed25519Holds, sha256 } from "../contracts/canonical.ts";
+import { consistencyHolds, inclusionHolds } from "../contracts/merkle.ts";
+import { disclosureHolds } from "../reason/commitments.ts";
+import { foldConfirm, type ConfirmClaim, type MatchProfile } from "../reason/matchConfirm.ts";
+
+export { ed25519Holds } from "../contracts/canonical.ts";
+export { jwkFor, verifyAgentCard, type Ed25519Jwk } from "../contracts/agentCard.ts";
+export { verifyOffer, type OfferVerdict } from "../contracts/credit.ts";
+export { checkFit, type FitMiss, type FitResult, type FitWindow } from "../reason/creditFit.ts";
+
+export const PACKAGE_NAME = "@ripae/verify" as const;
+
+/** Identifiers sealed before the name was Ripae. Verification accepts them. New records use the Ripae identifiers. */
+const PREVIOUS_KINDS = {
+  bundle: "parley-record-bundle@v1",
+  checkpoint: "parley-checkpoint@v1",
+  claim: "parley-claim@v1",
+  attestation: "parley-attestation@v1",
+} as const;
+const ATTESTED = new Set(["ripae_attested", "parley_attested"]);
+
+export const BUNDLE_CHECKS = ["entry", "seal", "signatures", "content", "inclusion", "checkpoint", "keys"] as const;
+
+export type BundleCheck = (typeof BUNDLE_CHECKS)[number];
+
+export interface BundleKey {
+  keyId: string;
+  publicKey: string;
+  algorithm?: string;
+  publishedAt?: string;
+}
+
+export interface RecordBundle {
+  kind: "ripae-record-bundle@v1";
+  record: Record<string, unknown>;
+  entry: { position: number; recordId: string; collection: string; recordedAt: string; body: string; previousHash: string; recordHash: string };
+  inclusion: {
+    leafIndex: number;
+    treeSize: number;
+    path: string[];
+    checkpoint: { kind: "ripae-checkpoint@v1"; treeSize: number; rootHash: string; issuedAt: string; keyId: string; signature: string };
+  };
+  keys: BundleKey[];
+  profile?: MatchProfile;
+  claims?: Array<{ party: string; agentId?: string; contentHash: string; content?: Record<string, unknown> }>;
+}
+
+export interface BundleVerdict {
+  valid: boolean;
+  checks: Record<BundleCheck, boolean>;
+  failed: BundleCheck | null;
+  notes: string[];
+  unpinnedKeys: string[];
+}
+
+export interface SignedCheckpoint {
+  kind: "ripae-checkpoint@v1";
+  treeSize: number;
+  rootHash: string;
+  issuedAt: string;
+  keyId: string;
+  signature: string;
+}
+
+export const CONSISTENCY_CHECKS = ["older", "newer", "extends"] as const;
+
+export type ConsistencyCheck = (typeof CONSISTENCY_CHECKS)[number];
+
+/**
+ * Checks that a later checkpoint extends an earlier one: both are signed by a key you hold, and the proof shows
+ * the earlier ledger is a prefix of the later one. A rewritten or dropped entry fails `extends`.
+ */
+export function verifyConsistency(input: { older: SignedCheckpoint; newer: SignedCheckpoint; proof: readonly string[]; keys: readonly BundleKey[] }): {
+  valid: boolean;
+  checks: Record<ConsistencyCheck, boolean>;
+  failed: ConsistencyCheck | null;
+  notes: string[];
+} {
+  const notes: string[] = [];
+  const signed = (checkpoint: SignedCheckpoint, which: string): boolean => {
+    const key = input.keys.find((entry) => entry.keyId === checkpoint.keyId && sha256(entry.publicKey) === entry.keyId);
+    const ok = isObject(checkpoint) && (checkpoint.kind === "ripae-checkpoint@v1" || checkpoint.kind === PREVIOUS_KINDS.checkpoint) && key !== undefined && checkpointHolds(key.publicKey, checkpoint, checkpoint.signature);
+    if (!ok) notes.push(`The ${which} checkpoint is not signed by one of the keys given.`);
+    return ok;
+  };
+  const older = signed(input.older, "earlier");
+  const newer = signed(input.newer, "later");
+  const extendsOk =
+    Array.isArray(input.proof) && consistencyHolds(input.older?.treeSize, input.newer?.treeSize, input.older?.rootHash, input.newer?.rootHash, input.proof);
+  if (!extendsOk) notes.push("The later checkpoint does not extend the earlier one with this proof.");
+  const checks: Record<ConsistencyCheck, boolean> = { older, newer, extends: extendsOk };
+  const failed = CONSISTENCY_CHECKS.find((check) => !checks[check]) ?? null;
+  return { valid: failed === null, checks, failed, notes };
+}
+
+export function checkpointMessage(checkpoint: { kind: string; treeSize: number; rootHash: string; issuedAt: string }): string {
+  return canonicalJson({ kind: checkpoint.kind, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt });
+}
+
+/** A checkpoint signed after the rename uses its Ripae kind. One signed before it verifies under the previous kind. */
+function checkpointHolds(publicKey: string, checkpoint: { kind: string; treeSize: number; rootHash: string; issuedAt: string }, signature: string): boolean {
+  const fields = { treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt };
+  return [checkpoint.kind, "ripae-checkpoint@v1", PREVIOUS_KINDS.checkpoint].some((kind) => ed25519Holds(publicKey, canonicalJson({ kind, ...fields }), signature));
+}
+
+/**
+ * The seven checks in docs/record-bundle.md. Every check runs. `failed` names the first that did not hold.
+ * With `pinnedKeys`, a key used by the bundle and not pinned fails `keys`. Without it, those keys are listed as unpinned.
+ */
+export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: readonly string[] } = {}): BundleVerdict {
+  const notes: string[] = [];
+  const record = isObject(bundle?.record) ? bundle.record : {};
+  const keys = Array.isArray(bundle?.keys) ? bundle.keys.filter((key) => isObject(key) && typeof key.keyId === "string" && typeof key.publicKey === "string") : [];
+  const keyFor = (keyId: unknown) => keys.find((key) => key.keyId === keyId && sha256(key.publicKey) === key.keyId);
+  const used = new Set<string>();
+
+  const entry = bundle?.entry;
+  const entryOk =
+    isObject(entry) &&
+    entry.body === canonicalJson(record) &&
+    entry.recordId === record.id &&
+    entry.recordHash ===
+      contentDigest({ position: entry.position, recordId: entry.recordId, collection: entry.collection, recordedAt: entry.recordedAt, body: entry.body, previousHash: entry.previousHash });
+  if (!entryOk) notes.push("The ledger entry does not hash to its record hash, or its body is not this record.");
+
+  const unsigned = { ...record };
+  delete unsigned.id;
+  delete unsigned.seal;
+  const seal = isObject(record.seal) ? record.seal : {};
+  const sealKey = keyFor(seal.keyId);
+  if (sealKey) used.add(sealKey.publicKey);
+  const sealOk =
+    record.id === `confirm-record:${contentDigest(unsigned)}` &&
+    seal.algorithm === "ed25519" &&
+    sealKey !== undefined &&
+    typeof seal.value === "string" &&
+    ed25519Holds(sealKey.publicKey, canonicalJson(unsigned), seal.value);
+  if (!sealOk) notes.push("Ripae's seal does not hold over this record.");
+
+  const parties = Array.isArray(record.parties) ? record.parties.filter((party): party is string => typeof party === "string") : [];
+  const signatures = Array.isArray(record.signatures) ? record.signatures.filter(isObject) : [];
+  const signaturesOk =
+    signatures.length === 2 &&
+    signatures.every((signature) => signature.contentHash === record.sharedHash || record.sharedHash === null) &&
+    signatures.every((signature) => {
+      const result = signatureHolds(record, signature, parties, keyFor);
+      if (result.key) used.add(result.key);
+      return result.ok;
+    }) &&
+    (signatures.every((signature) => signature.assurance === undefined) || new Set(signatures.map((signature) => signature.party)).size === 2);
+  if (!signaturesOk) notes.push("A signature in the record does not hold.");
+
+  const claims = Array.isArray(bundle?.claims) ? bundle.claims.filter(isObject) : [];
+  let contentOk = claims.every((claim) => {
+    if (claim.content === undefined) return true;
+    const signature = signatures.find((entry) => entry.party === claim.party || (entry.party === undefined && entry.contentHash === claim.contentHash));
+    return isObject(claim.content) && contentDigest(claim.content) === claim.contentHash && signature?.contentHash === claim.contentHash;
+  });
+  const withContent = claims.filter((claim) => isObject(claim.content));
+  if (contentOk && withContent.length === 2 && bundle.profile) {
+    const folded = foldConfirm(
+      withContent.map((claim, index) => toClaim(claim, index)),
+      bundle.profile,
+      null,
+    );
+    contentOk = folded.state === "agreed" && "projectionHash" in folded && folded.projectionHash === record.projectionHash;
+  }
+  if (!contentOk) notes.push("The content shown does not match what was signed.");
+  if (withContent.length === 0) notes.push("No content was shown. The record proves what was signed by hash only.");
+
+  const inclusion = bundle?.inclusion;
+  const checkpoint = isObject(inclusion) && isObject(inclusion.checkpoint) ? inclusion.checkpoint : null;
+  const inclusionOk =
+    isObject(inclusion) &&
+    checkpoint !== null &&
+    isObject(entry) &&
+    inclusion.leafIndex === entry.position &&
+    inclusion.treeSize === checkpoint.treeSize &&
+    Array.isArray(inclusion.path) &&
+    inclusionHolds(entry.recordHash, inclusion.leafIndex, inclusion.treeSize, inclusion.path, checkpoint.rootHash);
+  if (!inclusionOk) notes.push("The inclusion proof does not lead to the checkpoint.");
+
+  const checkpointKey = checkpoint ? keyFor(checkpoint.keyId) : undefined;
+  if (checkpointKey) used.add(checkpointKey.publicKey);
+  const checkpointOk =
+    checkpoint !== null &&
+    (checkpoint.kind === "ripae-checkpoint@v1" || checkpoint.kind === PREVIOUS_KINDS.checkpoint) &&
+    checkpointKey !== undefined &&
+    checkpointHolds(checkpointKey.publicKey, checkpoint, checkpoint.signature);
+  if (!checkpointOk) notes.push("The checkpoint is not signed by a Ripae key in the bundle.");
+
+  const ripaeKeys = new Set([sealKey?.publicKey, checkpointKey?.publicKey, ...signatures.filter((entry) => ATTESTED.has(String(entry.assurance))).map((entry) => String(entry.publicKey))].filter((key): key is string => typeof key === "string"));
+  const unpinnedKeys = options.pinnedKeys ? [...ripaeKeys].filter((key) => !options.pinnedKeys?.includes(key)) : [...ripaeKeys];
+  const keysOk = options.pinnedKeys ? unpinnedKeys.length === 0 : true;
+  if (!options.pinnedKeys) notes.push("Ripae's keys were taken from the bundle. Pin them from a published source to rely on them.");
+  else if (!keysOk) notes.push("A Ripae key in this bundle is not one of the pinned keys.");
+
+  const checks: Record<BundleCheck, boolean> = {
+    entry: entryOk,
+    seal: sealOk,
+    signatures: signaturesOk,
+    content: contentOk,
+    inclusion: inclusionOk,
+    checkpoint: checkpointOk,
+    keys: keysOk,
+  };
+  const failed = BUNDLE_CHECKS.find((check) => !checks[check]) ?? null;
+  return { valid: failed === null, checks, failed, notes, unpinnedKeys };
+}
+
+export interface Disclosure {
+  path: string;
+  value: unknown;
+  salt: string;
+}
+
+/**
+ * Selective disclosure. Someone shows one committed field's value and salt. It holds when the bundle verifies,
+ * carries the claims' content, and both sides committed to exactly that value at that path.
+ */
+export function verifyDisclosure(bundle: RecordBundle, disclosure: Disclosure, options: { pinnedKeys?: readonly string[] } = {}): { holds: boolean; reason: string | null } {
+  const verdict = verifyBundle(bundle, options);
+  if (!verdict.valid) return { holds: false, reason: `bundle: ${verdict.failed}` };
+  const field = bundle.profile?.fields.find((entry) => entry.path === disclosure.path);
+  if (!field) return { holds: false, reason: "no such field in the deal type" };
+  const claims = bundle.claims ?? [];
+  if (claims.length !== 2 || claims.some((claim) => !isObject(claim.content))) return { holds: false, reason: "the bundle does not carry the committed content" };
+  const commitments = claims.map((claim) => valueAt(claim.content as Record<string, unknown>, disclosure.path));
+  if (commitments[0] !== commitments[1]) return { holds: false, reason: "the two sides did not commit the same value" };
+  if (!disclosureHolds({ field, value: disclosure.value, salt: disclosure.salt, commitment: commitments[0] })) return { holds: false, reason: "the value and salt do not give the recorded commitment" };
+  return { holds: true, reason: null };
+}
+
+function valueAt(content: Record<string, unknown>, path: string): unknown {
+  let current: unknown = content;
+  for (const part of path.split(".")) {
+    if (!isObject(current) || !Object.hasOwn(current, part)) return undefined;
+    current = current[part];
+  }
+  return current;
+}
+
+function signatureHolds(
+  record: Record<string, unknown>,
+  signature: Record<string, unknown>,
+  parties: string[],
+  keyFor: (keyId: unknown) => BundleKey | undefined,
+): { ok: boolean; key?: string } {
+  const { publicKey, keyId, contentHash, assurance } = signature;
+  if (typeof publicKey !== "string" || typeof contentHash !== "string" || typeof signature.signature !== "string") return { ok: false };
+  if (sha256(publicKey) !== keyId) return { ok: false };
+  if (assurance === undefined) return { ok: ed25519Holds(publicKey, contentHash, signature.signature) };
+  const signed = signature.signed;
+  if (!isObject(signed) || typeof signature.party !== "string" || !parties.includes(signature.party)) return { ok: false };
+  const common = signed.dealId === record.instructionId && signed.party === signature.party && signed.contentHash === contentHash;
+  if (assurance === "agent_signed") {
+    const shape = ["ripae-claim@v1", PREVIOUS_KINDS.claim].some(
+      (kind) => canonicalJson(signed) === canonicalJson({ kind, dealId: signed.dealId, party: signed.party, contentHash: signed.contentHash }),
+    );
+    return { ok: common && shape && ed25519Holds(publicKey, canonicalJson(signed), signature.signature) };
+  }
+  if (ATTESTED.has(String(assurance))) {
+    const shape = ["ripae-attestation@v1", PREVIOUS_KINDS.attestation].some(
+      (kind) =>
+        canonicalJson(signed) ===
+        canonicalJson({ kind, dealId: signed.dealId, party: signed.party, agentId: signed.agentId, contentHash: signed.contentHash, channel: signed.channel }),
+    );
+    const ripae = keyFor(keyId);
+    return { ok: common && shape && signed.agentId === signature.agentId && ripae?.publicKey === publicKey && ed25519Holds(publicKey, canonicalJson(signed), signature.signature), key: publicKey };
+  }
+  return { ok: false };
+}
+
+function toClaim(claim: Record<string, unknown>, index: number): ConfirmClaim {
+  return {
+    id: `shown-${index}`,
+    party: String(claim.party),
+    counterparty: "",
+    role: index === 0 ? "side_a" : "side_b",
+    contentMode: "full",
+    content: claim.content as Record<string, unknown>,
+    contentHash: String(claim.contentHash),
+    supersedes: null,
+    position: index,
+  };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}

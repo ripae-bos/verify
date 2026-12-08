@@ -1,0 +1,329 @@
+{
+  "kind": "ripae-record-bundle@v1",
+  "record": {
+    "claimIds": [
+      "sha256:db45839f0da982830fffab060857fc0018f4c326bad6964b4dda09ab4d51ecda",
+      "sha256:eedd4bf63b640585148ae84cfd647a8799df79259942a30835aeeb7b2b42bab2"
+    ],
+    "dealType": "purchase_order",
+    "id": "confirm-record:sha256:fb2011f2f1583f1042e6a7f1a28af154569af028dbc018367f7e64654f15e1d1",
+    "instructionId": "deal-7f33768951b306fb6acb",
+    "ledgerPosition": 6,
+    "parties": [
+      "acme-com",
+      "globex-com"
+    ],
+    "profileId": "purchase_order",
+    "profileVersion": "v2",
+    "projectionHash": "sha256:680363c5e374d7e3f4d8e248a56ced9f625ccc2b337a1fb6fce4267e8762dc37",
+    "seal": {
+      "algorithm": "ed25519",
+      "keyId": "sha256:97eb066d4978570b39ae4dd7f4a141f72933de553b2d5c74a7889667b32cafe1",
+      "value": "5XJXgXj1l8frGXfZLhC5t/LJmlbz4mPxiHyN1I7s69yeR7OOLhZc8QpkxtgR1uPlGwZS003R3n20sMoZ/+KyCg=="
+    },
+    "sealedAt": "2026-11-24T23:00:00.000Z",
+    "sharedHash": "sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae",
+    "signatures": [
+      {
+        "agentId": "agent:buyer",
+        "assurance": "agent_signed",
+        "claimPosition": 4,
+        "contentHash": "sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae",
+        "keyId": "sha256:58df1937e57b2774a5d59e94074a1e51e9f2c5f03f8b6e532b1b95eb3454655c",
+        "party": "acme-com",
+        "publicKey": "QwRr/kCSs+lJlOraFdzCDYqqB7ZY/TlU644O+4vcpd4=",
+        "signature": "LBNrnXHIbLcKEJY1hPtBrlkpWldWYZK2PAeTarc5QC/Svf50KaDUldh8rQxxdhBi0G7DPu/NMXb15TddOu70Ag==",
+        "signed": {
+          "contentHash": "sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae",
+          "dealId": "deal-7f33768951b306fb6acb",
+          "kind": "ripae-claim@v1",
+          "party": "acme-com"
+        }
+      },
+      {
+        "agentId": "agent:sales",
+        "assurance": "ripae_attested",
+        "claimPosition": 5,
+        "contentHash": "sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae",
+        "keyId": "sha256:97eb066d4978570b39ae4dd7f4a141f72933de553b2d5c74a7889667b32cafe1",
+        "party": "globex-com",
+        "publicKey": "QK2T20+Q5fMy1TYqBUW0zNjF3yNSUa4AD2prn47Nteo=",
+        "signature": "nRixqA+oE/L7LzqNx8r6mZrArlGw9LhkjAU+4rngLK5dLMfqP0ykf70Hhe/fCJxr6BJy/EpgjL1KQOQyqyYmCw==",
+        "signed": {
+          "agentId": "agent:sales",
+          "channel": "bearer",
+          "contentHash": "sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae",
+          "dealId": "deal-7f33768951b306fb6acb",
+          "kind": "ripae-attestation@v1",
+          "party": "globex-com"
+        }
+      }
+    ],
+    "supersedes": null
+  },
+  "entry": {
+    "position": 6,
+    "recordId": "confirm-record:sha256:fb2011f2f1583f1042e6a7f1a28af154569af028dbc018367f7e64654f15e1d1",
+    "collection": "confirm_record",
+    "recordedAt": "2026-11-24T23:00:00.000Z",
+    "body": "{\"claimIds\":[\"sha256:db45839f0da982830fffab060857fc0018f4c326bad6964b4dda09ab4d51ecda\",\"sha256:eedd4bf63b640585148ae84cfd647a8799df79259942a30835aeeb7b2b42bab2\"],\"dealType\":\"purchase_order\",\"id\":\"confirm-record:sha256:fb2011f2f1583f1042e6a7f1a28af154569af028dbc018367f7e64654f15e1d1\",\"instructionId\":\"deal-7f33768951b306fb6acb\",\"ledgerPosition\":6,\"parties\":[\"acme-com\",\"globex-com\"],\"profileId\":\"purchase_order\",\"profileVersion\":\"v2\",\"projectionHash\":\"sha256:680363c5e374d7e3f4d8e248a56ced9f625ccc2b337a1fb6fce4267e8762dc37\",\"seal\":{\"algorithm\":\"ed25519\",\"keyId\":\"sha256:97eb066d4978570b39ae4dd7f4a141f72933de553b2d5c74a7889667b32cafe1\",\"value\":\"5XJXgXj1l8frGXfZLhC5t/LJmlbz4mPxiHyN1I7s69yeR7OOLhZc8QpkxtgR1uPlGwZS003R3n20sMoZ/+KyCg==\"},\"sealedAt\":\"2026-11-24T23:00:00.000Z\",\"sharedHash\":\"sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae\",\"signatures\":[{\"agentId\":\"agent:buyer\",\"assurance\":\"agent_signed\",\"claimPosition\":4,\"contentHash\":\"sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae\",\"keyId\":\"sha256:58df1937e57b2774a5d59e94074a1e51e9f2c5f03f8b6e532b1b95eb3454655c\",\"party\":\"acme-com\",\"publicKey\":\"QwRr/kCSs+lJlOraFdzCDYqqB7ZY/TlU644O+4vcpd4=\",\"signature\":\"LBNrnXHIbLcKEJY1hPtBrlkpWldWYZK2PAeTarc5QC/Svf50KaDUldh8rQxxdhBi0G7DPu/NMXb15TddOu70Ag==\",\"signed\":{\"contentHash\":\"sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae\",\"dealId\":\"deal-7f33768951b306fb6acb\",\"kind\":\"ripae-claim@v1\",\"party\":\"acme-com\"}},{\"agentId\":\"agent:sales\",\"assurance\":\"ripae_attested\",\"claimPosition\":5,\"contentHash\":\"sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae\",\"keyId\":\"sha256:97eb066d4978570b39ae4dd7f4a141f72933de553b2d5c74a7889667b32cafe1\",\"party\":\"globex-com\",\"publicKey\":\"QK2T20+Q5fMy1TYqBUW0zNjF3yNSUa4AD2prn47Nteo=\",\"signature\":\"nRixqA+oE/L7LzqNx8r6mZrArlGw9LhkjAU+4rngLK5dLMfqP0ykf70Hhe/fCJxr6BJy/EpgjL1KQOQyqyYmCw==\",\"signed\":{\"agentId\":\"agent:sales\",\"channel\":\"bearer\",\"contentHash\":\"sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae\",\"dealId\":\"deal-7f33768951b306fb6acb\",\"kind\":\"ripae-attestation@v1\",\"party\":\"globex-com\"}}],\"supersedes\":null}",
+    "previousHash": "sha256:f6752c84bc2f9c8074f4df301b4fafc38f5f1bded508e3546fb8897f2fa930e6",
+    "recordHash": "sha256:3c641429b67f8ede683ff5a744e21869448b09de8dbe5945c70a391eae1e39d0"
+  },
+  "inclusion": {
+    "leafIndex": 6,
+    "treeSize": 7,
+    "path": [
+      "sha256:cb10341aa8ee22c1738136a7f5d2aeb71eee701639bf131a65a62356a5006007",
+      "sha256:da9a9e6a73d73485a4f9970fd4478ded14b41b0d98cd3bd3a6afbfdc9c5216ee"
+    ],
+    "checkpoint": {
+      "kind": "ripae-checkpoint@v1",
+      "treeSize": 7,
+      "rootHash": "sha256:e833cb38932cce31ed8a8517342a793c3843578badbe0291e909e1973073778d",
+      "issuedAt": "2026-11-24T23:00:00.000Z",
+      "keyId": "sha256:97eb066d4978570b39ae4dd7f4a141f72933de553b2d5c74a7889667b32cafe1",
+      "signature": "Stm3i8ThBt69IB9mRYuhRtcs1cQ85+EFiKuIU1hFsP0WHwpnQkyiWvPdMT9Pi/5MjUwp4BKOzUqbQVtIthPpAQ=="
+    }
+  },
+  "keys": [
+    {
+      "keyId": "sha256:97eb066d4978570b39ae4dd7f4a141f72933de553b2d5c74a7889667b32cafe1",
+      "publicKey": "QK2T20+Q5fMy1TYqBUW0zNjF3yNSUa4AD2prn47Nteo=",
+      "algorithm": "ed25519",
+      "publishedAt": "2026-12-08T23:53:37.886Z"
+    }
+  ],
+  "profile": {
+    "id": "purchase_order",
+    "version": "v2",
+    "dealType": "purchase_order",
+    "fields": [
+      {
+        "path": "po_number",
+        "required": true,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "text"
+      },
+      {
+        "path": "buyer.party_id",
+        "required": true,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "party"
+      },
+      {
+        "path": "supplier.party_id",
+        "required": true,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "party"
+      },
+      {
+        "path": "currency",
+        "required": true,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "currency"
+      },
+      {
+        "path": "line_items",
+        "required": true,
+        "comparator": "set_equal",
+        "tolerance": 0,
+        "items": [
+          {
+            "path": "sku",
+            "required": false,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "text"
+          },
+          {
+            "path": "description",
+            "required": true,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "text"
+          },
+          {
+            "path": "quantity",
+            "required": true,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "decimal"
+          },
+          {
+            "path": "unit",
+            "required": false,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "text"
+          },
+          {
+            "path": "unit_price",
+            "required": true,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "money"
+          }
+        ]
+      },
+      {
+        "path": "total.value",
+        "required": true,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "money"
+      },
+      {
+        "path": "deliver_by",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "date"
+      },
+      {
+        "path": "ship_to",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "text"
+      },
+      {
+        "path": "payment_terms",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "text"
+      },
+      {
+        "path": "terms_digest",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "digest"
+      },
+      {
+        "path": "buyer.agent_id",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "text"
+      },
+      {
+        "path": "buyer.authority_ref",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "text"
+      },
+      {
+        "path": "supplier.agent_id",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "text"
+      },
+      {
+        "path": "supplier.authority_ref",
+        "required": false,
+        "comparator": "exact",
+        "tolerance": 0,
+        "form": "text"
+      },
+      {
+        "path": "evidence",
+        "required": false,
+        "comparator": "set_equal",
+        "tolerance": 0,
+        "items": [
+          {
+            "path": "protocol",
+            "required": true,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "text"
+          },
+          {
+            "path": "kind",
+            "required": true,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "text"
+          },
+          {
+            "path": "value",
+            "required": true,
+            "comparator": "exact",
+            "tolerance": 0,
+            "form": "text"
+          }
+        ]
+      }
+    ],
+    "label": "Purchase order",
+    "description": "An order a buyer placed and a supplier accepted: what was ordered, at what price, and when it is due. Record it once both sides agree on the lines and the total. terms_digest, if given, is the SHA-256 of the exact terms file the order cites. If an agent made the deal, buyer.agent_id and supplier.agent_id name each side's agent, buyer.authority_ref and supplier.authority_ref cite the agent_authority record it acted under, and evidence lists protocol artifacts behind it, such as an AP2 checkout_hash, an ACP order id, or an x402 receipt.",
+    "sides": {
+      "side_a": "buyer",
+      "side_b": "supplier"
+    }
+  },
+  "claims": [
+    {
+      "party": "acme-com",
+      "agentId": "agent:buyer",
+      "contentHash": "sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae",
+      "content": {
+        "buyer": {
+          "party_id": "acme-com"
+        },
+        "currency": "USD",
+        "deliver_by": "2026-12-15",
+        "line_items": [
+          {
+            "description": "Widget",
+            "quantity": "4",
+            "sku": "W-1",
+            "unit_price": "10.00"
+          }
+        ],
+        "po_number": "PO-2002",
+        "supplier": {
+          "party_id": "globex-com"
+        },
+        "total": {
+          "value": "40.00"
+        }
+      }
+    },
+    {
+      "party": "globex-com",
+      "agentId": "agent:sales",
+      "contentHash": "sha256:b907c56ad0817f16eff7efb8d6d92b2cf14b45aae6d24fc0b981ce9935935fae",
+      "content": {
+        "buyer": {
+          "party_id": "acme-com"
+        },
+        "currency": "USD",
+        "deliver_by": "2026-12-15",
+        "line_items": [
+          {
+            "description": "Widget",
+            "quantity": "4",
+            "sku": "W-1",
+            "unit_price": "10.00"
+          }
+        ],
+        "po_number": "PO-2002",
+        "supplier": {
+          "party_id": "globex-com"
+        },
+        "total": {
+          "value": "40.00"
+        }
+      }
+    }
+  ]
+}

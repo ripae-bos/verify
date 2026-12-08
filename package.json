@@ -1,0 +1,47 @@
+{
+  "name": "@ripae/verify",
+  "version": "0.2.0",
+  "description": "Checks a record bundle offline. No network, no Ripae account.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "verify": "dist/verify/cli.js",
+    "ripae-verify": "dist/verify/cli.js"
+  },
+  "exports": {
+    ".": "./dist/verify/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ripae-bos/verify.git"
+  },
+  "homepage": "https://github.com/ripae-bos/verify#readme",
+  "bugs": {
+    "url": "https://github.com/ripae-bos/verify/issues"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test \"*/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

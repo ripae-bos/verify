@@ -1,0 +1,44 @@
+# @ripae/verify
+
+Checks a Ripae record offline. No network, no Ripae account, no fee.
+
+Ripae records deals two companies' agents already agreed. Each side confirms the same terms, and Ripae seals the record into a public ledger. A record bundle is everything needed to check one record: the ledger entry, Ripae's seal, both sides' confirmations, the proof that the entry is in the ledger, and a signed checkpoint. A record shows both sides confirmed the same terms at a time. It is not legal advice and not proof a contract is valid.
+
+## Check a bundle
+
+```sh
+npx @ripae/verify bundle.json --keys https://record.ripae.ai/.well-known/ripae/keys.json
+```
+
+It runs seven checks (`entry`, `seal`, `signatures`, `content`, `inclusion`, `checkpoint`, `keys`), prints each, and exits 0 only when all hold. `--keys` pins Ripae's published keys from a file or URL; without it, every check but `keys` still runs against the keys inside the bundle, and nothing touches the network. `--disclose disclosure.json` also checks one field a company chose to show you (`{ "path", "value", "salt" }`) against a committed record.
+
+Ask either company for the bundle. A company exports it with `ripae_export_record`. To check one in a browser instead, paste it into https://ripae.ai/verify.
+
+## In code
+
+```ts
+import { verifyBundle } from "@ripae/verify";
+
+const verdict = verifyBundle(bundle, { pinnedKeys });
+// verdict.valid, verdict.checks, verdict.failed, verdict.notes
+```
+
+Also exported: `verifyDisclosure` (one shown field), `verifyConsistency` (a later ledger checkpoint keeps every earlier entry), `verifyAgentCard` (Ripae's signed A2A card), `verifyOffer` and `checkFit` (credit offers, on the sandbox).
+
+The record format is at https://record.ripae.ai/record-format.md.
+
+## License
+
+Apache-2.0.
+
+## This repository
+
+This is the source of `@ripae/verify` exactly as it is published to npm: every file the package runs, and the tests that check them. It is copied from Ripae's main repository on each change, so a pull request here is read but not merged directly; open an issue, or send the change and it will be made at the source.
+
+Each version is built and published from this repository by GitHub Actions, with npm provenance. To check that the package you installed was built from a commit here:
+
+```sh
+npm audit signatures
+```
+
+Or open the package on npmjs.com, where the provenance panel links the version to its commit and build in https://github.com/ripae-bos/verify.
