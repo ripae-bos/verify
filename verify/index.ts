@@ -140,7 +140,7 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
 
   const parties = Array.isArray(record.parties) ? record.parties.filter((party): party is string => typeof party === "string") : [];
   const signatures = Array.isArray(record.signatures) ? record.signatures.filter(isObject) : [];
-  // Two sides, or three where the deal type names a third. Every side signs, and each is a different company.
+  // Two sides, or three where the deal type names a third. All parties sign, and each is a different company.
   const sides = signatures.length;
   const signaturesOk =
     (sides === 2 || sides === 3) &&
@@ -223,7 +223,7 @@ export interface Disclosure {
 
 /**
  * Selective disclosure. Someone shows one committed field's value and salt. It holds when the bundle verifies,
- * carries the claims' content, and both sides committed to exactly that value at that path.
+ * carries the claims' content, and all parties committed to exactly that value at that path.
  */
 export function verifyDisclosure(bundle: RecordBundle, disclosure: Disclosure, options: { pinnedKeys?: readonly string[] } = {}): { holds: boolean; reason: string | null } {
   const verdict = verifyBundle(bundle, options);

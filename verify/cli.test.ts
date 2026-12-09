@@ -45,3 +45,23 @@ test("a missing file or an unknown flag prints the usage", () => {
   assert.equal(unknown.status, 2);
   assert.match(unknown.stderr, /usage: npx @ripae\/verify/);
 });
+
+test("an escrow sealed by three companies checks out, and one signature removed, one claim changed, or one party swapped does not", () => {
+  const file = path.join(here, "../fixtures/escrow-bundle.json");
+  const bundle = JSON.parse(readFileSync(file, "utf8")) as RecordBundle;
+  const verdict = verifyBundle(bundle);
+  assert.equal(verdict.checks.signatures, true, JSON.stringify(verdict));
+  assert.equal(verdict.checks.content, true);
+  assert.equal(bundle.claims?.length, 3);
+  const checked = run(file);
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+
+  const record = bundle.record as Record<string, unknown>;
+  const withRecord = (changes: Record<string, unknown>) => ({ ...bundle, record: { ...record, ...changes } }) as RecordBundle;
+  // The seal also fails once the record is changed, so the signatures check is read on its own.
+  assert.equal(verifyBundle(withRecord({ signatures: (record.signatures as unknown[]).slice(0, 2) })).checks.signatures, false, "two signatures on a record of three claims");
+  assert.equal(verifyBundle(withRecord({ parties: (record.parties as string[]).slice(0, 2) })).checks.signatures, false, "two parties on three signatures");
+  assert.equal(verifyBundle(withRecord({ claimIds: (record.claimIds as string[]).slice(0, 2) })).checks.signatures, false, "two claim ids on three signatures");
+  const changed = { ...bundle, claims: bundle.claims?.map((claim, index) => (index === 2 ? { ...claim, content: { ...(claim.content as object), held: "Something else" } } : claim)) } as RecordBundle;
+  assert.equal(verifyBundle(changed).checks.content, false);
+});

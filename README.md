@@ -2,7 +2,7 @@
 
 Checks a Ripae record offline. No network, no Ripae account, no fee.
 
-Ripae records deals two companies' agents already agreed, or three for a deal type with three sides, such as escrow. Each side confirms the same terms, and Ripae seals the record into a public ledger. A record bundle is everything needed to check one record: the ledger entry, Ripae's seal, every side's confirmations, the proof that the entry is in the ledger, and a signed checkpoint. A record shows every side confirmed the same terms at a time. It is not legal advice and not proof a contract is valid.
+Ripae records deals two companies' agents already agreed, or three for a deal type with three sides, such as escrow. All parties confirm the same terms, and Ripae seals the record into a public ledger. A record bundle is everything needed to check one record: the ledger entry, Ripae's seal, all parties' confirmations, the proof that the entry is in the ledger, and a signed checkpoint. A record shows all parties confirmed the same terms at a time. It is not legal advice and not proof a contract is valid.
 
 ## Check a bundle
 
