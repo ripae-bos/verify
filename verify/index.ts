@@ -140,15 +140,20 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
 
   const parties = Array.isArray(record.parties) ? record.parties.filter((party): party is string => typeof party === "string") : [];
   const signatures = Array.isArray(record.signatures) ? record.signatures.filter(isObject) : [];
+  // Two sides, or three where the deal type names a third. Every side signs, and each is a different company.
+  const sides = signatures.length;
   const signaturesOk =
-    signatures.length === 2 &&
+    (sides === 2 || sides === 3) &&
+    parties.length === sides &&
+    Array.isArray(record.claimIds) &&
+    record.claimIds.length === sides &&
     signatures.every((signature) => signature.contentHash === record.sharedHash || record.sharedHash === null) &&
     signatures.every((signature) => {
       const result = signatureHolds(record, signature, parties, keyFor);
       if (result.key) used.add(result.key);
       return result.ok;
     }) &&
-    (signatures.every((signature) => signature.assurance === undefined) || new Set(signatures.map((signature) => signature.party)).size === 2);
+    (signatures.every((signature) => signature.assurance === undefined) || new Set(signatures.map((signature) => signature.party)).size === sides);
   if (!signaturesOk) notes.push("A signature in the record does not hold.");
 
   const claims = Array.isArray(bundle?.claims) ? bundle.claims.filter(isObject) : [];
@@ -158,7 +163,8 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
     return isObject(claim.content) && contentDigest(claim.content) === claim.contentHash && signature?.contentHash === claim.contentHash;
   });
   const withContent = claims.filter((claim) => isObject(claim.content));
-  if (contentOk && withContent.length === 2 && bundle.profile) {
+  const expectedSides = bundle.profile?.sides?.side_c !== undefined ? 3 : 2;
+  if (contentOk && withContent.length === expectedSides && bundle.profile) {
     const folded = foldConfirm(
       withContent.map((claim, index) => toClaim(claim, index)),
       bundle.profile,
@@ -225,9 +231,9 @@ export function verifyDisclosure(bundle: RecordBundle, disclosure: Disclosure, o
   const field = bundle.profile?.fields.find((entry) => entry.path === disclosure.path);
   if (!field) return { holds: false, reason: "no such field in the deal type" };
   const claims = bundle.claims ?? [];
-  if (claims.length !== 2 || claims.some((claim) => !isObject(claim.content))) return { holds: false, reason: "the bundle does not carry the committed content" };
+  if ((claims.length !== 2 && claims.length !== 3) || claims.some((claim) => !isObject(claim.content))) return { holds: false, reason: "the bundle does not carry the committed content" };
   const commitments = claims.map((claim) => valueAt(claim.content as Record<string, unknown>, disclosure.path));
-  if (commitments[0] !== commitments[1]) return { holds: false, reason: "the two sides did not commit the same value" };
+  if (commitments.some((commitment) => commitment !== commitments[0])) return { holds: false, reason: "the sides did not commit the same value" };
   if (!disclosureHolds({ field, value: disclosure.value, salt: disclosure.salt, commitment: commitments[0] })) return { holds: false, reason: "the value and salt do not give the recorded commitment" };
   return { holds: true, reason: null };
 }
@@ -277,7 +283,7 @@ function toClaim(claim: Record<string, unknown>, index: number): ConfirmClaim {
     id: `shown-${index}`,
     party: String(claim.party),
     counterparty: "",
-    role: index === 0 ? "side_a" : "side_b",
+    role: index === 0 ? "side_a" : index === 1 ? "side_b" : "side_c",
     contentMode: "full",
     content: claim.content as Record<string, unknown>,
     contentHash: String(claim.contentHash),
