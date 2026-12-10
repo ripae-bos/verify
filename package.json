@@ -1,6 +1,6 @@
 {
   "name": "@ripae/verify",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Checks a record bundle offline. No network, no Ripae account.",
   "license": "Apache-2.0",
   "type": "module",

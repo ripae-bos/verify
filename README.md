@@ -35,6 +35,8 @@ Apache-2.0.
 
 Version 0.3.0 checks records with three signatures (`escrow`, `guaranteed_loan`). Earlier versions answer that a three-party bundle's signatures do not hold: they fail closed. Two-party records verify the same in every version.
 
+Version 0.4.0 lets a template mark a list item `normalized_text`, which ignores capitals and outer spaces. Earlier versions compare such an item exactly, so they fail the content check of a record whose sides differ only that way.
+
 ## This repository
 
 This is the source of `@ripae/verify` exactly as it is published to npm: every file the package runs, and the tests that check them. It is copied from Ripae's main repository on each change, so a pull request here is read but not merged directly; open an issue, or send the change and it will be made at the source.
