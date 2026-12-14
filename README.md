@@ -23,7 +23,7 @@ const verdict = verifyBundle(bundle, { pinnedKeys });
 // verdict.valid, verdict.checks, verdict.failed, verdict.notes
 ```
 
-Also exported: `verifyDisclosure` (one shown field), `verifyConsistency` (a later ledger checkpoint keeps every earlier entry), `verifyAgentCard` (Ripae's signed A2A card), `verifyOffer` and `checkFit` (credit offers, on the sandbox).
+Also exported: `verifyDisclosure` (one shown field), `verifyConsistency` (a later ledger checkpoint keeps every earlier entry), `verifyAgentCard` (Ripae's signed A2A card), `verifyOffer` and `checkFit` (credit offers, on the sandbox), and `verifyReputation` (the directory's signed predicate bundle for one party; three checks: `shape`, `signature`, `keys`). The CLI detects a reputation bundle by its `kind` and runs those three checks with `--keys` from the same `/.well-known/ripae/keys.json`.
 
 The record format is at https://record.ripae.ai/record-format.md.
 
@@ -36,6 +36,8 @@ Apache-2.0.
 Version 0.3.0 checks records with three signatures (`escrow`, `guaranteed_loan`). Earlier versions answer that a three-party bundle's signatures do not hold: they fail closed. Two-party records verify the same in every version.
 
 Version 0.4.0 lets a template mark a list item `normalized_text`, which ignores capitals and outer spaces. Earlier versions compare such an item exactly, so they fail the content check of a record whose sides differ only that way.
+
+Version 0.5.0 adds `verifyReputation` and CLI support for the directory's signed predicate bundle.
 
 ## This repository
 

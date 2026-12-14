@@ -215,6 +215,81 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
   return { valid: failed === null, checks, failed, notes, unpinnedKeys };
 }
 
+export const REPUTATION_CHECKS = ["shape", "signature", "keys"] as const;
+
+export type ReputationCheck = (typeof REPUTATION_CHECKS)[number];
+
+export interface ReputationBundle {
+  kind: "ripae-reputation@v1";
+  definitions: string;
+  party: string;
+  joined_at: string | null;
+  computed_at: string;
+  checkpoint: { treeSize: number; rootHash: string } | null;
+  records_total: number;
+  records_by_dealtype: Record<string, number>;
+  counterparties_total: number;
+  oldest_record_at: string | null;
+  newest_record_at: string | null;
+  records_last_90d: number;
+  tier: "verified" | "active" | "established" | "sector" | null;
+  tier_thresholds: Record<string, unknown>;
+  signed: { keyId: string; signature: string };
+}
+
+export interface ReputationVerdict {
+  valid: boolean;
+  checks: Record<ReputationCheck, boolean>;
+  failed: ReputationCheck | null;
+  notes: string[];
+  unpinnedKeys: string[];
+}
+
+/**
+ * Checks a signed reputation bundle against Ripae's published keys.
+ *
+ * `shape` fails when the kind is wrong, the definitions version does not match `ripae-reputation-definitions@v`,
+ * the party is not a legal namespace, or the `signed` field is missing. `signature` fails when the signature does
+ * not verify over `canonicalJson(bundle without signed)` under the public key whose hash is `signed.keyId`.
+ * With `pinnedKeys`, a bundle signed by a key not in the list fails `keys`.
+ */
+export function verifyReputation(bundle: ReputationBundle, keys: readonly BundleKey[], options: { pinnedKeys?: readonly string[] } = {}): ReputationVerdict {
+  const notes: string[] = [];
+  const unpinnedKeys: string[] = [];
+  const shape =
+    isObject(bundle) &&
+    bundle.kind === "ripae-reputation@v1" &&
+    typeof bundle.definitions === "string" &&
+    bundle.definitions.startsWith("ripae-reputation-definitions@v") &&
+    typeof bundle.party === "string" &&
+    /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(bundle.party) &&
+    isObject(bundle.signed) &&
+    typeof bundle.signed.keyId === "string" &&
+    typeof bundle.signed.signature === "string";
+  if (!shape) notes.push("The bundle is not a Ripae reputation bundle in the expected shape.");
+
+  const known = keys.filter((entry) => isObject(entry) && typeof entry.keyId === "string" && typeof entry.publicKey === "string" && sha256(entry.publicKey) === entry.keyId);
+  const key = shape ? known.find((entry) => entry.keyId === bundle.signed.keyId) : undefined;
+  const { signed: _signed, ...unsigned } = (bundle ?? {}) as ReputationBundle;
+  const signature = shape && key !== undefined && ed25519Holds(key.publicKey, canonicalJson(unsigned), bundle.signed.signature);
+  if (shape && !signature) notes.push(key === undefined ? `No key with id ${bundle.signed.keyId} was given.` : "The signature does not verify under the key the bundle names.");
+
+  const pinned = options.pinnedKeys;
+  let keysOk = true;
+  if (shape && pinned !== undefined) {
+    const signingPublicKey = key?.publicKey;
+    if (signingPublicKey === undefined || !pinned.includes(signingPublicKey)) {
+      keysOk = false;
+      unpinnedKeys.push(bundle.signed.keyId);
+      notes.push(`The signing key ${bundle.signed.keyId} is not in the pinned set.`);
+    }
+  }
+
+  const checks: Record<ReputationCheck, boolean> = { shape, signature, keys: keysOk };
+  const failed = REPUTATION_CHECKS.find((check) => !checks[check]) ?? null;
+  return { valid: failed === null, checks, failed, notes, unpinnedKeys };
+}
+
 export interface Disclosure {
   path: string;
   value: unknown;

@@ -1,0 +1,40 @@
+{
+  "kind": "ripae-reputation@v1",
+  "definitions": "ripae-reputation-definitions@v1",
+  "party": "acme-com",
+  "joined_at": "2026-11-01T00:00:00.000Z",
+  "computed_at": "2026-12-13T00:00:00.000Z",
+  "checkpoint": {
+    "treeSize": 100,
+    "rootHash": "sha256:abcdef"
+  },
+  "records_total": 3,
+  "records_by_dealtype": {
+    "invoice": 2,
+    "service": 1
+  },
+  "counterparties_total": 2,
+  "oldest_record_at": "2026-11-03T18:10:00.000Z",
+  "newest_record_at": "2026-12-11T09:00:00.000Z",
+  "records_last_90d": 3,
+  "tier": "active",
+  "tier_thresholds": {
+    "active": {
+      "records_min": 1,
+      "counterparty_tier": "verified"
+    },
+    "established": {
+      "records_min": 5,
+      "counterparties_min": 3,
+      "oldest_min_days": 30
+    },
+    "sector": {
+      "dealtype_records_min": 3,
+      "window_days": 180
+    }
+  },
+  "signed": {
+    "keyId": "sha256:e74a87d6e5f04611570a875c7ff17b490629011d6ba95bbe0ba74d83b0562691",
+    "signature": "2YSmzTBUw9SkYDU/z/n9YIzcckRq9nI/yhw1Ix0MS652tJPpreCkPvGZsf5CzZqUCAG/H0KtNshPH50k2T13Dg=="
+  }
+}

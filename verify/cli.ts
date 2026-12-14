@@ -1,8 +1,20 @@
 #!/usr/bin/env node
 
-/** Checks a record bundle offline: `npx @ripae/verify bundle.json`. With --keys it also pins Ripae's published keys. */
+/**
+ * Checks a Ripae record or reputation bundle offline: `npx @ripae/verify bundle.json`.
+ * With --keys it also pins Ripae's published keys. The reputation bundle needs --keys to carry a signature
+ * key, because, unlike a record bundle, the reputation bundle does not embed keys.
+ */
 import { readFile } from "node:fs/promises";
-import { verifyBundle, verifyDisclosure, type Disclosure, type RecordBundle } from "./index.ts";
+import {
+  verifyBundle,
+  verifyDisclosure,
+  verifyReputation,
+  type BundleKey,
+  type Disclosure,
+  type RecordBundle,
+  type ReputationBundle,
+} from "./index.ts";
 
 const [file, ...rest] = process.argv.slice(2);
 const options = new Map<string, string>();
@@ -13,9 +25,21 @@ if (!file || !known) {
   process.exit(2);
 }
 
-const bundle = JSON.parse(await readFile(file, "utf8")) as RecordBundle;
+const parsed = JSON.parse(await readFile(file, "utf8")) as { kind?: unknown };
 const keysAt = options.get("--keys");
-const pinnedKeys = keysAt ? await readKeys(keysAt) : undefined;
+
+if (parsed.kind === "ripae-reputation@v1") {
+  const bundle = parsed as ReputationBundle;
+  const loaded = keysAt ? await loadKeys(keysAt) : { keys: [], publicKeys: [] };
+  const verdict = verifyReputation(bundle, loaded.keys, loaded.publicKeys.length > 0 ? { pinnedKeys: loaded.publicKeys } : {});
+  for (const [check, held] of Object.entries(verdict.checks)) console.log(`${held ? "holds " : "FAILS "} ${check}`);
+  for (const note of verdict.notes) console.log(`note   ${note}`);
+  console.log(verdict.valid ? `valid  ${bundle.party} @ ${bundle.tier ?? "no tier"}` : `invalid: ${verdict.failed ?? "unknown"}`);
+  process.exit(verdict.valid ? 0 : 1);
+}
+
+const bundle = parsed as RecordBundle;
+const pinnedKeys = keysAt ? (await loadKeys(keysAt)).publicKeys : undefined;
 const verdict = verifyBundle(bundle, pinnedKeys ? { pinnedKeys } : {});
 
 for (const [check, held] of Object.entries(verdict.checks)) console.log(`${held ? "holds " : "FAILS "} ${check}`);
@@ -31,9 +55,14 @@ if (disclosedAt) {
 console.log(valid ? `valid  ${String(bundle.record?.id)}` : `invalid: ${verdict.failed ?? "disclosure"}`);
 process.exit(valid ? 0 : 1);
 
-async function readKeys(source: string): Promise<string[]> {
+/** Loads keys from a JSON file or URL. Keeps both the full `{keyId, publicKey}` entries and just the `publicKey` strings. */
+async function loadKeys(source: string): Promise<{ keys: BundleKey[]; publicKeys: string[] }> {
   const text = /^https?:\/\//.test(source) ? await (await fetch(source)).text() : await readFile(source, "utf8");
-  const parsed = JSON.parse(text) as { keys?: Array<{ publicKey?: unknown }> } | Array<{ publicKey?: unknown }>;
-  const keys = Array.isArray(parsed) ? parsed : (parsed.keys ?? []);
-  return keys.map((key) => key.publicKey).filter((key): key is string => typeof key === "string");
+  const parsed = JSON.parse(text) as { keys?: Array<{ keyId?: unknown; publicKey?: unknown }> } | Array<{ keyId?: unknown; publicKey?: unknown }>;
+  const list = Array.isArray(parsed) ? parsed : (parsed.keys ?? []);
+  const keys: BundleKey[] = list
+    .filter((entry): entry is { keyId: string; publicKey: string } => typeof entry?.keyId === "string" && typeof entry?.publicKey === "string")
+    .map((entry) => ({ keyId: entry.keyId, publicKey: entry.publicKey }));
+  const publicKeys = keys.map((entry) => entry.publicKey);
+  return { keys, publicKeys };
 }

@@ -46,6 +46,27 @@ test("a missing file or an unknown flag prints the usage", () => {
   assert.match(unknown.stderr, /usage: npx @ripae\/verify/);
 });
 
+test("the CLI detects a reputation bundle by its kind and checks it against published keys", async () => {
+  const bundleFile = path.join(here, "../fixtures/sample-reputation.json");
+  const keysFile = path.join(here, "../fixtures/sample-reputation-keys.json");
+
+  // With the right keys it verifies and prints the party and tier.
+  const checked = run(bundleFile, "--keys", keysFile);
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  for (const check of ["shape", "signature", "keys"]) assert.match(checked.stdout, new RegExp(`holds\\s+${check}`));
+  assert.match(checked.stdout, /^valid {2}acme-com @ active/m);
+
+  // A tampered field (records_total bumped) no longer matches the signature.
+  const bundleText = await readFile(bundleFile, "utf8");
+  const tampered = bundleText.replace('"records_total": 3', '"records_total": 4');
+  const file = path.join(await mkdtemp(path.join(tmpdir(), "ripae-verify-rep-")), "tampered.json");
+  await writeFile(file, tampered);
+  const badCheck = run(file, "--keys", keysFile);
+  assert.equal(badCheck.status, 1);
+  assert.match(badCheck.stdout, /FAILS\s+signature/);
+  assert.match(badCheck.stdout, /^invalid: signature/m);
+});
+
 test("an escrow sealed by three companies checks out, and one signature removed, one claim changed, or one party swapped does not", () => {
   const file = path.join(here, "../fixtures/escrow-bundle.json");
   const bundle = JSON.parse(readFileSync(file, "utf8")) as RecordBundle;
