@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { test } from "node:test";
 import { canonicalJson, sha256 } from "../contracts/canonical.ts";
-import { verifyReputation, type BundleKey, type ReputationBundle } from "./index.ts";
+import { verifyReputation, type BundleKey, type ReputationBundle, type ReputationPausedBundle } from "./index.ts";
 
 const PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
@@ -91,4 +91,38 @@ test("a definitions version that does not start with ripae-reputation-definition
   const { bundle, signer } = signedBundle({ definitions: "legacy-definitions@v1" });
   const verdict = verifyReputation(bundle, [signer.key]);
   assert.equal(verdict.failed, "shape");
+});
+
+test("a paused-publication response is verified as paused, with no signature expected, counsel brief q10", () => {
+  const paused: ReputationPausedBundle = { kind: "ripae-reputation-paused@v1", party: "acme-com", paused_at: "2026-12-13T00:00:00.000Z" };
+  const verdict = verifyReputation(paused, []);
+  assert.equal(verdict.valid, true, JSON.stringify(verdict));
+  assert.equal(verdict.paused, true);
+  assert.equal(verdict.pausedAt, "2026-12-13T00:00:00.000Z");
+  assert.equal(verdict.failed, null);
+  assert.match(verdict.notes.join(" "), /Publication is paused for acme-com/);
+});
+
+test("a paused response with a bad party namespace fails shape, even though its kind is recognized", () => {
+  const bad = { kind: "ripae-reputation-paused@v1", party: "Acme-Com", paused_at: "2026-12-13T00:00:00.000Z" };
+  const verdict = verifyReputation(bad, []);
+  assert.equal(verdict.valid, false);
+  assert.equal(verdict.paused, false);
+  assert.equal(verdict.failed, "shape");
+});
+
+test("a paused response missing paused_at fails shape", () => {
+  const bad = { kind: "ripae-reputation-paused@v1", party: "acme-com" };
+  const verdict = verifyReputation(bad, []);
+  assert.equal(verdict.valid, false);
+  assert.equal(verdict.failed, "shape");
+});
+
+test("a signed bundle for a party under pause is still verifiable: pause is a server state, not a bundle property", () => {
+  // If a caller independently holds a cached bundle the server used to sign, verifyReputation on it still passes;
+  // the paused state is signaled only by the server's paused response, which verifyReputation accepts separately.
+  const { bundle, signer } = signedBundle();
+  const verdict = verifyReputation(bundle, [signer.key]);
+  assert.equal(verdict.valid, true);
+  assert.equal(verdict.paused, false);
 });

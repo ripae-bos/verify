@@ -14,6 +14,7 @@ import {
   type Disclosure,
   type RecordBundle,
   type ReputationBundle,
+  type ReputationPausedBundle,
 } from "./index.ts";
 
 const [file, ...rest] = process.argv.slice(2);
@@ -28,13 +29,18 @@ if (!file || !known) {
 const parsed = JSON.parse(await readFile(file, "utf8")) as { kind?: unknown };
 const keysAt = options.get("--keys");
 
-if (parsed.kind === "ripae-reputation@v1") {
-  const bundle = parsed as ReputationBundle;
+if (parsed.kind === "ripae-reputation@v1" || parsed.kind === "ripae-reputation-paused@v1") {
   const loaded = keysAt ? await loadKeys(keysAt) : { keys: [], publicKeys: [] };
-  const verdict = verifyReputation(bundle, loaded.keys, loaded.publicKeys.length > 0 ? { pinnedKeys: loaded.publicKeys } : {});
+  const verdict = verifyReputation(parsed, loaded.keys, loaded.publicKeys.length > 0 ? { pinnedKeys: loaded.publicKeys } : {});
   for (const [check, held] of Object.entries(verdict.checks)) console.log(`${held ? "holds " : "FAILS "} ${check}`);
   for (const note of verdict.notes) console.log(`note   ${note}`);
-  console.log(verdict.valid ? `valid  ${bundle.party} @ ${bundle.tier ?? "no tier"}` : `invalid: ${verdict.failed ?? "unknown"}`);
+  if (verdict.paused) {
+    const paused = parsed as ReputationPausedBundle;
+    console.log(verdict.valid ? `paused ${paused.party} since ${paused.paused_at}` : `invalid: ${verdict.failed ?? "unknown"}`);
+  } else {
+    const bundle = parsed as ReputationBundle;
+    console.log(verdict.valid ? `valid  ${bundle.party} @ ${bundle.tier ?? "no tier"}` : `invalid: ${verdict.failed ?? "unknown"}`);
+  }
   process.exit(verdict.valid ? 0 : 1);
 }
 

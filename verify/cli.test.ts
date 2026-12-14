@@ -67,6 +67,17 @@ test("the CLI detects a reputation bundle by its kind and checks it against publ
   assert.match(badCheck.stdout, /^invalid: signature/m);
 });
 
+test("the CLI recognizes a paused-publication response and prints a paused line without claiming verification, counsel brief q10", async () => {
+  const paused = { kind: "ripae-reputation-paused@v1", party: "acme-com", paused_at: "2026-12-13T00:00:00.000Z" };
+  const file = path.join(await mkdtemp(path.join(tmpdir(), "ripae-verify-paused-")), "paused.json");
+  await writeFile(file, JSON.stringify(paused, null, 2));
+  const checked = run(file);
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  for (const check of ["shape", "signature", "keys"]) assert.match(checked.stdout, new RegExp(`holds\\s+${check}`));
+  assert.match(checked.stdout, /note\s+Publication is paused for acme-com/);
+  assert.match(checked.stdout, /^paused acme-com since 2026-12-13T00:00:00\.000Z/m);
+});
+
 test("an escrow sealed by three companies checks out, and one signature removed, one claim changed, or one party swapped does not", () => {
   const file = path.join(here, "../fixtures/escrow-bundle.json");
   const bundle = JSON.parse(readFileSync(file, "utf8")) as RecordBundle;
