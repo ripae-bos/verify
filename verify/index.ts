@@ -238,6 +238,21 @@ export interface ReputationBundle {
 }
 
 /**
+ * `ripae-reputation@v2`: every v1 field plus counts of live attestations about the party. The tier and
+ * thresholds are the same as v1 and never read attestations. A count says how many claims other parties signed, not that
+ * any of them is true. A vouch counts only while its attestor is at least `active`.
+ */
+export interface ReputationBundleV2 extends Omit<ReputationBundle, "kind"> {
+  kind: "ripae-reputation@v2";
+  attestations_about_total: number;
+  attestations_about_by_type: Record<string, number>;
+  attestors_distinct: number;
+  newest_about_at: string | null;
+  vouches_about_total: number;
+  vouches_about_by_tier: { active: number; established: number; sector: number };
+}
+
+/**
  * A paused-publication response from Ripae for a party whose bundle is held under a dispute, counsel brief q10.
  * The server returns this body with a 503; the kind is enough to tell paused apart from a malformed bundle.
  * A paused response carries no signature: there is no bundle to attest to.
@@ -265,12 +280,12 @@ export interface ReputationVerdict {
  * accepted (counsel brief q10): the verdict's `paused` is then true, no signature is expected, and `valid`
  * reflects only that the paused shape was well formed.
  *
- * `shape` fails when the kind is wrong, the definitions version does not match `ripae-reputation-definitions@v`,
+ * `shape` fails when the kind is neither `ripae-reputation@v1` nor `ripae-reputation@v2` (a v2 body must also carry well-formed attestation counts), the definitions version does not match `ripae-reputation-definitions@v`,
  * the party is not a legal namespace, or the `signed` field is missing. `signature` fails when the signature does
  * not verify over `canonicalJson(bundle without signed)` under the public key whose hash is `signed.keyId`.
  * With `pinnedKeys`, a bundle signed by a key not in the list fails `keys`.
  */
-export function verifyReputation(bundle: ReputationBundle | ReputationPausedBundle | unknown, keys: readonly BundleKey[], options: { pinnedKeys?: readonly string[] } = {}): ReputationVerdict {
+export function verifyReputation(bundle: ReputationBundle | ReputationBundleV2 | ReputationPausedBundle | unknown, keys: readonly BundleKey[], options: { pinnedKeys?: readonly string[] } = {}): ReputationVerdict {
   const notes: string[] = [];
   const unpinnedKeys: string[] = [];
 
@@ -290,9 +305,10 @@ export function verifyReputation(bundle: ReputationBundle | ReputationPausedBund
   }
 
   const asFull = bundle as unknown as ReputationBundle;
+  const kind = (bundle as { kind?: unknown } | null)?.kind;
   const shape =
     isObject(bundle) &&
-    (bundle as { kind?: unknown }).kind === "ripae-reputation@v1" &&
+    (kind === "ripae-reputation@v1" || (kind === "ripae-reputation@v2" && hasAttestationCounts(bundle))) &&
     typeof asFull.definitions === "string" &&
     asFull.definitions.startsWith("ripae-reputation-definitions@v") &&
     typeof asFull.party === "string" &&
@@ -323,6 +339,22 @@ export function verifyReputation(bundle: ReputationBundle | ReputationPausedBund
   const checks: Record<ReputationCheck, boolean> = { shape, signature, keys: keysOk };
   const failed = REPUTATION_CHECKS.find((check) => !checks[check]) ?? null;
   return { valid: failed === null, paused: false, checks, failed, notes, unpinnedKeys };
+}
+
+const isCount = (value: unknown): boolean => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/** The fields `ripae-reputation@v2` adds: counts are non-negative integers, and the two breakdowns are objects of counts. */
+function hasAttestationCounts(bundle: Record<string, unknown>): boolean {
+  const byType = bundle.attestations_about_by_type;
+  const byTier = bundle.vouches_about_by_tier;
+  return (
+    isCount(bundle.attestations_about_total) &&
+    isCount(bundle.attestors_distinct) &&
+    isCount(bundle.vouches_about_total) &&
+    (bundle.newest_about_at === null || typeof bundle.newest_about_at === "string") &&
+    isObject(byType) && Object.values(byType).every(isCount) &&
+    isObject(byTier) && ["active", "established", "sector"].every((tier) => isCount(byTier[tier]))
+  );
 }
 
 /**

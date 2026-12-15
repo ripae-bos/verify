@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { test } from "node:test";
 import { canonicalJson, sha256 } from "../contracts/canonical.ts";
-import { verifyReputation, type BundleKey, type ReputationBundle, type ReputationPausedBundle } from "./index.ts";
+import { verifyReputation, type BundleKey, type ReputationBundle, type ReputationBundleV2, type ReputationPausedBundle } from "./index.ts";
 
 const PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
@@ -125,4 +125,45 @@ test("a signed bundle for a party under pause is still verifiable: pause is a se
   const verdict = verifyReputation(bundle, [signer.key]);
   assert.equal(verdict.valid, true);
   assert.equal(verdict.paused, false);
+});
+
+const V2_COUNTS = {
+  attestations_about_total: 2,
+  attestations_about_by_type: { "payment-on-time": 1, defect: 0, vouch: 1 },
+  attestors_distinct: 2,
+  newest_about_at: "2026-12-10T00:00:00.000Z",
+  vouches_about_total: 1,
+  vouches_about_by_tier: { active: 1, established: 0, sector: 0 },
+};
+
+function signedV2(overrides: Record<string, unknown> = {}, signer = newKey("0".repeat(63) + "1")): { bundle: ReputationBundleV2; signer: ReturnType<typeof newKey> } {
+  const { bundle: v1 } = signedBundle({}, signer);
+  const { signed: _signed, ...facts } = v1;
+  const base = { ...facts, kind: "ripae-reputation@v2" as const, definitions: "ripae-reputation-definitions@v2", ...V2_COUNTS, ...overrides };
+  return { bundle: { ...base, signed: { keyId: signer.key.keyId, signature: signer.sign(canonicalJson(base)) } } as ReputationBundleV2, signer };
+}
+
+test("a signed v2 bundle with attestation counts verifies, and a tampered count fails the signature", () => {
+  const { bundle, signer } = signedV2();
+  const verdict = verifyReputation(bundle, [signer.key], { pinnedKeys: [signer.key.publicKey] });
+  assert.equal(verdict.valid, true, JSON.stringify(verdict));
+  const tampered = { ...bundle, attestations_about_total: 0 };
+  assert.equal(verifyReputation(tampered, [signer.key]).failed, "signature");
+});
+
+test("a v2 bundle whose counts are missing or malformed fails shape", () => {
+  const { signer } = signedV2();
+  const { bundle: missing } = signedV2({ attestations_about_total: undefined });
+  assert.equal(verifyReputation(missing, [signer.key]).failed, "shape");
+  const { bundle: negative } = signedV2({ vouches_about_total: -1 });
+  assert.equal(verifyReputation(negative, [signer.key]).failed, "shape");
+  const { bundle: noTiers } = signedV2({ vouches_about_by_tier: { active: 1 } });
+  assert.equal(verifyReputation(noTiers, [signer.key]).failed, "shape");
+});
+
+test("an unknown kind still fails shape, and v1 still verifies unchanged", () => {
+  const { bundle: v1, signer } = signedBundle();
+  assert.equal(verifyReputation(v1, [signer.key]).valid, true);
+  const { bundle: v3 } = signedV2({ kind: "ripae-reputation@v3" });
+  assert.equal(verifyReputation(v3, [signer.key]).failed, "shape");
 });
