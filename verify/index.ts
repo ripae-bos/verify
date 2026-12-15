@@ -325,6 +325,86 @@ export function verifyReputation(bundle: ReputationBundle | ReputationPausedBund
   return { valid: failed === null, paused: false, checks, failed, notes, unpinnedKeys };
 }
 
+/**
+ * A directory attestation. One-sided signed statement by one joined party about another.
+ * The kind is `ripae-directory-attestation@v1`, distinct from the pre-existing confirm-mode
+ * `ripae-attestation@v1` that Ripae uses when it seals on a party's behalf.
+ */
+export interface DirectoryAttestation {
+  kind: "ripae-directory-attestation@v1";
+  attestationId: string;
+  attestor: string;
+  subject: string;
+  type: string;
+  payload: Record<string, unknown>;
+  aboutRecord: string | null;
+  attestedAt: string;
+  expiresAt: string | null;
+  signed: { keyId: string; signature: string };
+}
+
+export const ATTESTATION_CHECKS = ["shape", "signature", "keys"] as const;
+export type AttestationCheck = (typeof ATTESTATION_CHECKS)[number];
+
+export interface AttestationVerdict {
+  valid: boolean;
+  checks: Record<AttestationCheck, boolean>;
+  failed: AttestationCheck | null;
+  notes: string[];
+  unpinnedKeys: string[];
+}
+
+/**
+ * Checks a directory attestation against a set of keys. The three checks are: `shape` (the kind, the
+ * two party namespaces, the distinct-parties invariant, and the signed field are present), `signature`
+ * (ed25519 over `canonicalJson(attestation without signed)` under the key whose hash is
+ * `signed.keyId`), and `keys` (when `pinnedKeys` is passed, the signing key must be in the list).
+ *
+ * The attestor's identity is the *party namespace* in the signed body; the signature's key is the
+ * sealing operator's key (Ripae in v1). A later record may add attestor-signed attestations where
+ * the signing key is the attestor's own.
+ */
+export function verifyAttestation(attestation: DirectoryAttestation | unknown, keys: readonly BundleKey[], options: { pinnedKeys?: readonly string[] } = {}): AttestationVerdict {
+  const notes: string[] = [];
+  const unpinnedKeys: string[] = [];
+  const namespacePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+  const asFull = attestation as unknown as DirectoryAttestation;
+  const shape =
+    isObject(attestation) &&
+    (attestation as { kind?: unknown }).kind === "ripae-directory-attestation@v1" &&
+    typeof asFull.attestationId === "string" && asFull.attestationId.length > 0 &&
+    typeof asFull.attestor === "string" && namespacePattern.test(asFull.attestor) &&
+    typeof asFull.subject === "string" && namespacePattern.test(asFull.subject) &&
+    asFull.attestor !== asFull.subject &&
+    typeof asFull.type === "string" && asFull.type.length > 0 &&
+    typeof asFull.attestedAt === "string" && asFull.attestedAt.length > 0 &&
+    isObject(asFull.signed) &&
+    typeof asFull.signed.keyId === "string" &&
+    typeof asFull.signed.signature === "string";
+  if (!shape) notes.push("The attestation is not a Ripae directory attestation in the expected shape.");
+
+  const known = keys.filter((entry) => isObject(entry) && typeof entry.keyId === "string" && typeof entry.publicKey === "string" && sha256(entry.publicKey) === entry.keyId);
+  const key = shape ? known.find((entry) => entry.keyId === asFull.signed.keyId) : undefined;
+  const { signed: _signed, ...unsigned } = (attestation ?? {}) as DirectoryAttestation;
+  const signature = shape && key !== undefined && ed25519Holds(key.publicKey, canonicalJson(unsigned), asFull.signed.signature);
+  if (shape && !signature) notes.push(key === undefined ? `No key with id ${asFull.signed.keyId} was given.` : "The signature does not verify under the key the attestation names.");
+
+  let keysOk = true;
+  if (options.pinnedKeys !== undefined && options.pinnedKeys.length > 0 && shape) {
+    const pinnedById = new Map(options.pinnedKeys.map((publicKey) => [sha256(publicKey), publicKey]));
+    keysOk = pinnedById.has(asFull.signed.keyId);
+    if (!keysOk) {
+      unpinnedKeys.push(asFull.signed.keyId);
+      notes.push(`The signing key ${asFull.signed.keyId} is not in the pinned list.`);
+    }
+  }
+
+  const checks: Record<AttestationCheck, boolean> = { shape, signature, keys: keysOk };
+  const failed = ATTESTATION_CHECKS.find((check) => !checks[check]) ?? null;
+  return { valid: failed === null, checks, failed, notes, unpinnedKeys };
+}
+
 export interface Disclosure {
   path: string;
   value: unknown;
