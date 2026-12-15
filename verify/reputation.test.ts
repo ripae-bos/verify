@@ -6,7 +6,7 @@ import { verifyReputation, type BundleKey, type ReputationBundle, type Reputatio
 
 const PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
-/** Small helper that mints an ed25519 keypair and signs canonical JSON, so these tests can build a bundle without pulling @ripae/standardize. */
+/** Small helper that mints an ed25519 keypair and signs canonical JSON, so these tests can build a bundle without pulling the server-side signing module. */
 function newKey(seedHex: string): { key: BundleKey; sign(message: string): string } {
   const seed = Buffer.from(seedHex, "hex");
   const privateKey = createPrivateKey({ key: Buffer.concat([PKCS8_PREFIX, seed]), format: "der", type: "pkcs8" });
@@ -93,7 +93,7 @@ test("a definitions version that does not start with ripae-reputation-definition
   assert.equal(verdict.failed, "shape");
 });
 
-test("a paused-publication response is verified as paused, with no signature expected, counsel brief q10", () => {
+test("a paused-publication response is verified as paused, with no signature expected", () => {
   const paused: ReputationPausedBundle = { kind: "ripae-reputation-paused@v1", party: "acme-com", paused_at: "2026-12-13T00:00:00.000Z" };
   const verdict = verifyReputation(paused, []);
   assert.equal(verdict.valid, true, JSON.stringify(verdict));

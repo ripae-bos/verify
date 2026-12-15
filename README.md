@@ -41,6 +41,8 @@ Version 0.5.0 adds `verifyReputation` and CLI support for the directory's signed
 
 Version 0.7.0 adds `verifyAttestation` for the Phase 2 directory attestation (`ripae-directory-attestation@v1`). Three checks: `shape` (kind, attestor and subject are distinct legal namespaces, signed field present), `signature` (ed25519 over `canonicalJson(attestation without signed)`), and `keys` (when `pinnedKeys` is passed, the signing key must be in the list).
 
+Version 0.8.0 adds the `externalKeysResolver` option to `verifyAttestation`, for federated attestations signed under the attestor's own key list. An attestation whose `source === "external"` is verified against the key list the resolver returns for the attestor (typically fetched from `https://<attestor-domain>/.well-known/ripae/attestor-keys.json` and pinned locally). The optional `source` and `keysUrl` fields are not part of the signed body, so the signature of an external attestation stays stable regardless of how a reader labels it.
+
 ## This repository
 
 This is the source of `@ripae/verify` exactly as it is published to npm: every file the package runs, and the tests that check them. It is copied from Ripae's main repository on each change, so a pull request here is read but not merged directly; open an issue, or send the change and it will be made at the source.

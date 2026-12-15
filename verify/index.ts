@@ -341,6 +341,10 @@ export interface DirectoryAttestation {
   attestedAt: string;
   expiresAt: string | null;
   signed: { keyId: string; signature: string };
+  /** `ripae` for the operator-sealed attestation (default), `external` for one signed under the attestor's own key list. */
+  source?: "ripae" | "external";
+  /** The attestor-keys URL fetched at ingest for an external attestation; null or omitted for a Ripae-sealed one. */
+  keysUrl?: string | null;
 }
 
 export const ATTESTATION_CHECKS = ["shape", "signature", "keys"] as const;
@@ -361,10 +365,18 @@ export interface AttestationVerdict {
  * `signed.keyId`), and `keys` (when `pinnedKeys` is passed, the signing key must be in the list).
  *
  * The attestor's identity is the *party namespace* in the signed body; the signature's key is the
- * sealing operator's key (Ripae in v1). A later record may add attestor-signed attestations where
- * the signing key is the attestor's own.
+ * sealing operator's key (Ripae in v1), or — for an external attestation — one of the
+ * attestor's own keys fetched from its `.well-known/ripae/attestor-keys.json`.
+ *
+ * When `externalKeysResolver` is passed, an attestation whose `source === "external"` is verified
+ * against the resolver's return value (the attestor's pinned key list). An attestation with no
+ * `source` or `source === "ripae"` continues to verify against the `keys` argument.
  */
-export function verifyAttestation(attestation: DirectoryAttestation | unknown, keys: readonly BundleKey[], options: { pinnedKeys?: readonly string[] } = {}): AttestationVerdict {
+export function verifyAttestation(
+  attestation: DirectoryAttestation | unknown,
+  keys: readonly BundleKey[],
+  options: { pinnedKeys?: readonly string[]; externalKeysResolver?: (attestor: string, keysUrl: string | null) => readonly BundleKey[] | undefined } = {},
+): AttestationVerdict {
   const notes: string[] = [];
   const unpinnedKeys: string[] = [];
   const namespacePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -384,9 +396,20 @@ export function verifyAttestation(attestation: DirectoryAttestation | unknown, k
     typeof asFull.signed.signature === "string";
   if (!shape) notes.push("The attestation is not a Ripae directory attestation in the expected shape.");
 
-  const known = keys.filter((entry) => isObject(entry) && typeof entry.keyId === "string" && typeof entry.publicKey === "string" && sha256(entry.publicKey) === entry.keyId);
+  // Pick the key list by source. Default and `ripae` → Ripae's keys. `external` → the
+  // attestor's key list from the resolver. A reader that does not pass a resolver and tries to verify
+  // an external attestation will fail the signature check for lack of a matching key.
+  const external = shape && asFull.source === "external";
+  const resolver = options.externalKeysResolver;
+  const sourceKeys: readonly BundleKey[] = external
+    ? (resolver ? (resolver(asFull.attestor, asFull.keysUrl ?? null) ?? []) : [])
+    : keys;
+  const known = sourceKeys.filter((entry) => isObject(entry) && typeof entry.keyId === "string" && typeof entry.publicKey === "string" && sha256(entry.publicKey) === entry.keyId);
   const key = shape ? known.find((entry) => entry.keyId === asFull.signed.keyId) : undefined;
-  const { signed: _signed, ...unsigned } = (attestation ?? {}) as DirectoryAttestation;
+  // The signature is over the canonical JSON of the attestation body minus `signed`. The optional
+  // `source` and `keysUrl` fields are NOT part of the signed body: a pinned reader resolves source
+  // from how it fetched the attestation, not from the signed body, so the signature stays stable.
+  const { signed: _signed, source: _source, keysUrl: _keysUrl, ...unsigned } = (attestation ?? {}) as DirectoryAttestation;
   const signature = shape && key !== undefined && ed25519Holds(key.publicKey, canonicalJson(unsigned), asFull.signed.signature);
   if (shape && !signature) notes.push(key === undefined ? `No key with id ${asFull.signed.keyId} was given.` : "The signature does not verify under the key the attestation names.");
 
