@@ -45,6 +45,8 @@ Version 0.8.0 adds the `externalKeysResolver` option to `verifyAttestation`, for
 
 Version 0.9.0 lets `verifyReputation` and the CLI accept `ripae-reputation@v2`: every v1 field plus counts of live attestations about the party. `shape` also requires the v2 counts to be well formed. Versions 0.5.0 to 0.8.x fail a v2 bundle at `shape`, because they accept only `ripae-reputation@v1`. Versions before 0.5.0 do not verify reputation bundles at all.
 
+Version 0.9.2 depends on zod 4.6.7, which fixes the memory-exhaustion advisory GHSA-mrhx-c7xc-m3w5 that affects zod before 4.6.6. Nothing it checks or prints changes.
+
 Version 0.9.1 requires a reputation bundle's `definitions` to be the version its `kind` pins: `ripae-reputation-definitions@v1` for v1 and `@v2` for v2. 0.9.0 accepted any `ripae-reputation-definitions@v…` value. A bundle Ripae signs always pairs them, so only a malformed bundle is affected.
 
 ## This repository

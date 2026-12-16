@@ -1,6 +1,6 @@
 {
   "name": "@ripae/verify",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Checks a record bundle offline. No network, no Ripae account.",
   "license": "Apache-2.0",
   "type": "module",
@@ -34,7 +34,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "zod": "3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
