@@ -280,7 +280,7 @@ export interface ReputationVerdict {
  * accepted (counsel brief q10): the verdict's `paused` is then true, no signature is expected, and `valid`
  * reflects only that the paused shape was well formed.
  *
- * `shape` fails when the kind is neither `ripae-reputation@v1` nor `ripae-reputation@v2` (a v2 body must also carry well-formed attestation counts), the definitions version does not match `ripae-reputation-definitions@v`,
+ * `shape` fails when the kind is neither `ripae-reputation@v1` nor `ripae-reputation@v2` (a v2 body must also carry well-formed attestation counts), the definitions version is not the one that kind pins (`ripae-reputation-definitions@v1` for v1, `@v2` for v2),
  * the party is not a legal namespace, or the `signed` field is missing. `signature` fails when the signature does
  * not verify over `canonicalJson(bundle without signed)` under the public key whose hash is `signed.keyId`.
  * With `pinnedKeys`, a bundle signed by a key not in the list fails `keys`.
@@ -308,9 +308,8 @@ export function verifyReputation(bundle: ReputationBundle | ReputationBundleV2 |
   const kind = (bundle as { kind?: unknown } | null)?.kind;
   const shape =
     isObject(bundle) &&
-    (kind === "ripae-reputation@v1" || (kind === "ripae-reputation@v2" && hasAttestationCounts(bundle))) &&
-    typeof asFull.definitions === "string" &&
-    asFull.definitions.startsWith("ripae-reputation-definitions@v") &&
+    ((kind === "ripae-reputation@v1" && asFull.definitions === "ripae-reputation-definitions@v1") ||
+      (kind === "ripae-reputation@v2" && asFull.definitions === "ripae-reputation-definitions@v2" && hasAttestationCounts(bundle))) &&
     typeof asFull.party === "string" &&
     /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(asFull.party) &&
     isObject(asFull.signed) &&

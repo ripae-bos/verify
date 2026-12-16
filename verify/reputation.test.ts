@@ -161,6 +161,14 @@ test("a v2 bundle whose counts are missing or malformed fails shape", () => {
   assert.equal(verifyReputation(noTiers, [signer.key]).failed, "shape");
 });
 
+test("a kind paired with the other version's definitions fails shape", () => {
+  const { signer } = signedV2();
+  const { bundle: v2WithV1Definitions } = signedV2({ definitions: "ripae-reputation-definitions@v1" });
+  assert.equal(verifyReputation(v2WithV1Definitions, [signer.key]).failed, "shape");
+  const { bundle: v1WithV2Definitions } = signedBundle({ definitions: "ripae-reputation-definitions@v2" }, signer);
+  assert.equal(verifyReputation(v1WithV2Definitions, [signer.key]).failed, "shape");
+});
+
 test("an unknown kind still fails shape, and v1 still verifies unchanged", () => {
   const { bundle: v1, signer } = signedBundle();
   assert.equal(verifyReputation(v1, [signer.key]).valid, true);
