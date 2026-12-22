@@ -469,17 +469,27 @@ export interface Disclosure {
  * Selective disclosure. Someone shows one committed field's value and salt. It holds when the bundle verifies,
  * carries the claims' content, and all parties committed to exactly that value at that path.
  */
-export function verifyDisclosure(bundle: RecordBundle, disclosure: Disclosure, options: { pinnedKeys?: readonly string[] } = {}): { holds: boolean; reason: string | null } {
-  const verdict = verifyBundle(bundle, options);
-  if (!verdict.valid) return { holds: false, reason: `bundle: ${verdict.failed}` };
-  const field = bundle.profile?.fields.find((entry) => entry.path === disclosure.path);
-  if (!field) return { holds: false, reason: "no such field in the deal type" };
+export function verifyDisclosure(
+  bundle: RecordBundle,
+  disclosure: Disclosure,
+  options: { pinnedKeys?: readonly string[]; profile?: MatchProfile } = {},
+): { holds: boolean; reason: string | null; profile: "pinned" | "from_bundle" } {
+  const refuse = (reason: string) => ({ holds: false, reason, profile: options.profile ? ("pinned" as const) : ("from_bundle" as const) });
+  const verdict = verifyBundle(bundle, options.pinnedKeys ? { pinnedKeys: options.pinnedKeys } : {});
+  if (!verdict.valid) return refuse(`bundle: ${verdict.failed}`);
+  // The profile in a bundle is not under the seal. It must at least be the one the sealed record names, and a verifier
+  // that holds the deal type's own profile passes it in `options.profile`, which is then the only rule used. F56.
+  const named = bundle.record as { profileId?: unknown; profileVersion?: unknown } | undefined;
+  const profile = options.profile ?? bundle.profile;
+  if (profile && named && (profile.id !== named.profileId || profile.version !== named.profileVersion)) return refuse("the profile is not the one the record was sealed under");
+  const field = profile?.fields.find((entry) => entry.path === disclosure.path);
+  if (!field) return refuse("no such field in the deal type");
   const claims = bundle.claims ?? [];
-  if ((claims.length !== 2 && claims.length !== 3) || claims.some((claim) => !isObject(claim.content))) return { holds: false, reason: "the bundle does not carry the committed content" };
+  if ((claims.length !== 2 && claims.length !== 3) || claims.some((claim) => !isObject(claim.content))) return refuse("the bundle does not carry the committed content");
   const commitments = claims.map((claim) => valueAt(claim.content as Record<string, unknown>, disclosure.path));
-  if (commitments.some((commitment) => commitment !== commitments[0])) return { holds: false, reason: "the sides did not commit the same value" };
-  if (!disclosureHolds({ field, value: disclosure.value, salt: disclosure.salt, commitment: commitments[0] })) return { holds: false, reason: "the value and salt do not give the recorded commitment" };
-  return { holds: true, reason: null };
+  if (commitments.some((commitment) => commitment !== commitments[0])) return refuse("the sides did not commit the same value");
+  if (!disclosureHolds({ field, value: disclosure.value, salt: disclosure.salt, commitment: commitments[0] })) return refuse("the value and salt do not give the recorded commitment");
+  return { holds: true, reason: null, profile: options.profile ? "pinned" : "from_bundle" };
 }
 
 function valueAt(content: Record<string, unknown>, path: string): unknown {

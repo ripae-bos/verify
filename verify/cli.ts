@@ -61,6 +61,7 @@ const disclosedAt = options.get("--disclose");
 if (disclosedAt) {
   const disclosure = JSON.parse(await readFile(disclosedAt, "utf8")) as Disclosure;
   const shown = verifyDisclosure(bundle, disclosure, pinnedKeys ? { pinnedKeys } : {});
+  if (shown.holds && shown.profile === "from_bundle") console.log("note   the field's comparison rule came from the bundle, which the seal does not cover");
   console.log(shown.holds ? `holds  disclosed ${safe(disclosure.path)}` : `FAILS  disclosed ${safe(disclosure.path)}: ${safe(shown.reason)}`);
   valid = valid && shown.holds;
 }
