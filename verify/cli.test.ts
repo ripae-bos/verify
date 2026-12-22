@@ -97,3 +97,22 @@ test("an escrow sealed by three companies checks out, and one signature removed,
   const changed = { ...bundle, claims: bundle.claims?.map((claim, index) => (index === 2 ? { ...claim, content: { ...(claim.content as object), held: "Something else" } } : claim)) } as RecordBundle;
   assert.equal(verifyBundle(changed).checks.content, false);
 });
+
+test("a bundle cannot put escape codes or fake lines on the terminal, F48", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ripae-verify-esc-"));
+  const forged = { kind: "ripae-reputation-paused@v1", party: "acme-com", paused_at: "x\u001b[2J\nvalid  acme-com @ sector\u001b[8m" };
+  const file = path.join(dir, "forged.json");
+  await writeFile(file, JSON.stringify(forged));
+  const checked = run(file);
+  assert.equal(checked.stdout.includes("\u001b"), false, "no escape reaches the terminal");
+  assert.equal(/^valid {2}acme-com @ sector/m.test(checked.stdout), false, "no fake verdict line");
+  assert.match(checked.stdout, /\\u001b\[2J\\u000avalid/);
+  // A record bundle's notes and a key id are shown the same way.
+  const rep = JSON.parse(await readFile(path.join(here, "../fixtures/sample-reputation.json"), "utf8")) as { signed: { keyId: string } };
+  rep.signed.keyId = "k\u001b[31m\nvalid  fake";
+  const repFile = path.join(dir, "rep.json");
+  await writeFile(repFile, JSON.stringify(rep));
+  const shown = run(repFile);
+  assert.equal(shown.stdout.includes("\u001b"), false);
+  assert.equal(/^valid {2}fake/m.test(shown.stdout), false);
+});
