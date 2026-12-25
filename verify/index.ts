@@ -1,10 +1,10 @@
 // Each import names the one file it needs, so the published package carries only what the checker runs.
-import { canonicalJson, contentDigest, ed25519Holds, sha256 } from "../contracts/canonical.ts";
+import { algorithmHolds, canonicalJson, contentDigest, ed25519Holds, sha256 } from "../contracts/canonical.ts";
 import { consistencyHolds, inclusionHolds } from "../contracts/merkle.ts";
 import { disclosureHolds } from "../reason/commitments.ts";
 import { foldConfirm, type ConfirmClaim, type MatchProfile } from "../reason/matchConfirm.ts";
 
-export { ed25519Holds } from "../contracts/canonical.ts";
+export { algorithmHolds, ed25519Holds } from "../contracts/canonical.ts";
 export { jwkFor, verifyAgentCard, type Ed25519Jwk } from "../contracts/agentCard.ts";
 export { verifyOffer, type OfferVerdict } from "../contracts/credit.ts";
 export { checkFit, type FitMiss, type FitResult, type FitWindow } from "../reason/creditFit.ts";
@@ -80,7 +80,7 @@ export function verifyConsistency(input: { older: SignedCheckpoint; newer: Signe
   const notes: string[] = [];
   const signed = (checkpoint: SignedCheckpoint, which: string): boolean => {
     const key = input.keys.find((entry) => entry.keyId === checkpoint.keyId && sha256(entry.publicKey) === entry.keyId);
-    const ok = isObject(checkpoint) && (checkpoint.kind === "ripae-checkpoint@v1" || checkpoint.kind === PREVIOUS_KINDS.checkpoint) && key !== undefined && checkpointHolds(key.publicKey, checkpoint, checkpoint.signature);
+    const ok = isObject(checkpoint) && (checkpoint.kind === "ripae-checkpoint@v1" || checkpoint.kind === PREVIOUS_KINDS.checkpoint) && key !== undefined && checkpointHolds(key, checkpoint, checkpoint.signature);
     if (!ok) notes.push(`The ${which} checkpoint is not signed by one of the keys given.`);
     return ok;
   };
@@ -99,9 +99,10 @@ export function checkpointMessage(checkpoint: { kind: string; treeSize: number; 
 }
 
 /** A checkpoint signed after the rename uses its Ripae kind. One signed before it verifies under the previous kind. */
-function checkpointHolds(publicKey: string, checkpoint: { kind: string; treeSize: number; rootHash: string; issuedAt: string }, signature: string): boolean {
+/** The checkpoint names no algorithm. The key that signed it does, and a key that names none is Ed25519. */
+function checkpointHolds(key: BundleKey, checkpoint: { kind: string; treeSize: number; rootHash: string; issuedAt: string }, signature: string): boolean {
   const fields = { treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt };
-  return [checkpoint.kind, "ripae-checkpoint@v1", PREVIOUS_KINDS.checkpoint].some((kind) => ed25519Holds(publicKey, canonicalJson({ kind, ...fields }), signature));
+  return [checkpoint.kind, "ripae-checkpoint@v1", PREVIOUS_KINDS.checkpoint].some((kind) => algorithmHolds(key.algorithm, key.publicKey, canonicalJson({ kind, ...fields }), signature));
 }
 
 /**
@@ -132,10 +133,10 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
   if (sealKey) used.add(sealKey.publicKey);
   const sealOk =
     record.id === `confirm-record:${contentDigest(unsigned)}` &&
-    seal.algorithm === "ed25519" &&
+    typeof seal.algorithm === "string" &&
     sealKey !== undefined &&
     typeof seal.value === "string" &&
-    ed25519Holds(sealKey.publicKey, canonicalJson(unsigned), seal.value);
+    algorithmHolds(seal.algorithm, sealKey.publicKey, canonicalJson(unsigned), seal.value);
   if (!sealOk) notes.push("Ripae's seal does not hold over this record.");
 
   const parties = Array.isArray(record.parties) ? record.parties.filter((party): party is string => typeof party === "string") : [];
@@ -193,7 +194,7 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
     checkpoint !== null &&
     (checkpoint.kind === "ripae-checkpoint@v1" || checkpoint.kind === PREVIOUS_KINDS.checkpoint) &&
     checkpointKey !== undefined &&
-    checkpointHolds(checkpointKey.publicKey, checkpoint, checkpoint.signature);
+    checkpointHolds(checkpointKey, checkpoint, checkpoint.signature);
   if (!checkpointOk) notes.push("The checkpoint is not signed by a Ripae key in the bundle.");
 
   const ripaeKeys = new Set([sealKey?.publicKey, checkpointKey?.publicKey, ...signatures.filter((entry) => ATTESTED.has(String(entry.assurance))).map((entry) => String(entry.publicKey))].filter((key): key is string => typeof key === "string"));
@@ -510,7 +511,7 @@ function signatureHolds(
   const { publicKey, keyId, contentHash, assurance } = signature;
   if (typeof publicKey !== "string" || typeof contentHash !== "string" || typeof signature.signature !== "string") return { ok: false };
   if (sha256(publicKey) !== keyId) return { ok: false };
-  if (assurance === undefined) return { ok: ed25519Holds(publicKey, contentHash, signature.signature) };
+  if (assurance === undefined) return { ok: algorithmHolds(signature.algorithm, publicKey, contentHash, signature.signature) };
   const signed = signature.signed;
   if (!isObject(signed) || typeof signature.party !== "string" || !parties.includes(signature.party)) return { ok: false };
   const common = signed.dealId === record.instructionId && signed.party === signature.party && signed.contentHash === contentHash;
@@ -518,7 +519,7 @@ function signatureHolds(
     const shape = ["ripae-claim@v1", PREVIOUS_KINDS.claim].some(
       (kind) => canonicalJson(signed) === canonicalJson({ kind, dealId: signed.dealId, party: signed.party, contentHash: signed.contentHash }),
     );
-    return { ok: common && shape && ed25519Holds(publicKey, canonicalJson(signed), signature.signature) };
+    return { ok: common && shape && algorithmHolds(signature.algorithm, publicKey, canonicalJson(signed), signature.signature) };
   }
   if (ATTESTED.has(String(assurance))) {
     const shape = ["ripae-attestation@v1", PREVIOUS_KINDS.attestation].some(
@@ -527,7 +528,7 @@ function signatureHolds(
         canonicalJson({ kind, dealId: signed.dealId, party: signed.party, agentId: signed.agentId, contentHash: signed.contentHash, channel: signed.channel }),
     );
     const ripae = keyFor(keyId);
-    return { ok: common && shape && signed.agentId === signature.agentId && ripae?.publicKey === publicKey && ed25519Holds(publicKey, canonicalJson(signed), signature.signature), key: publicKey };
+    return { ok: common && shape && signed.agentId === signature.agentId && ripae?.publicKey === publicKey && algorithmHolds(signature.algorithm, publicKey, canonicalJson(signed), signature.signature), key: publicKey };
   }
   return { ok: false };
 }
