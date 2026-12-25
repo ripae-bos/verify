@@ -134,6 +134,7 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
   const sealOk =
     record.id === `confirm-record:${contentDigest(unsigned)}` &&
     typeof seal.algorithm === "string" &&
+    (sealKey?.algorithm === undefined || sealKey.algorithm === seal.algorithm) &&
     sealKey !== undefined &&
     typeof seal.value === "string" &&
     algorithmHolds(seal.algorithm, sealKey.publicKey, canonicalJson(unsigned), seal.value);

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { isSignatureAlgorithm, publicKeyShapeHolds } from "../contracts/canonical.ts";
 import { algorithmHolds, verifyBundle, type RecordBundle } from "./index.ts";
 
 const bundleFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "../fixtures/sample-bundle.json");
@@ -43,4 +44,23 @@ test("a seal that names an algorithm this verifier does not know fails the seal 
   const bundle = sample();
   const record = { ...bundle.record, seal: { ...(bundle.record.seal as Record<string, unknown>), algorithm: "ml-dsa-87" } };
   assert.equal(verifyBundle({ ...bundle, record }).checks.seal, false);
+});
+
+test("a key's shape belongs to its algorithm, and an algorithm nobody knows has no valid key", () => {
+  const { publicKey } = signed("hello");
+  assert.equal(isSignatureAlgorithm("ed25519"), true);
+  for (const named of ["ml-dsa-87", "", "ED25519", undefined, null]) assert.equal(isSignatureAlgorithm(named), false, String(named));
+  assert.equal(publicKeyShapeHolds("ed25519", publicKey), true);
+  assert.equal(publicKeyShapeHolds("ed25519", Buffer.alloc(31).toString("base64")), false);
+  assert.equal(publicKeyShapeHolds("ed25519", Buffer.alloc(2592).toString("base64")), false);
+  assert.equal(publicKeyShapeHolds("ml-dsa-87" as "ed25519", publicKey), false);
+});
+
+test("a seal must name the algorithm its key was published under", () => {
+  const bundle = sample();
+  const sealKeyId = (bundle.record.seal as { keyId: string }).keyId;
+  const other = { ...bundle, keys: bundle.keys.map((key) => (key.keyId === sealKeyId ? { ...key, algorithm: "ml-dsa-87" } : key)) };
+  assert.equal(verifyBundle(other).checks.seal, false);
+  const none = { ...bundle, keys: bundle.keys.map((key) => (key.keyId === sealKeyId ? { publicKey: key.publicKey, keyId: key.keyId } : key)) };
+  assert.equal(verifyBundle(none).checks.seal, true, "a key list from before the field names no algorithm, and the seal's own name stands");
 });
