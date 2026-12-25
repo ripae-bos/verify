@@ -39,7 +39,7 @@ export interface RecordBundle {
     leafIndex: number;
     treeSize: number;
     path: string[];
-    checkpoint: { kind: "ripae-checkpoint@v1"; treeSize: number; rootHash: string; issuedAt: string; keyId: string; signature: string };
+    checkpoint: { kind: "ripae-checkpoint@v1"; treeSize: number; rootHash: string; issuedAt: string; keyId: string; signature: string; pq?: PostQuantumLeg };
   };
   keys: BundleKey[];
   profile?: MatchProfile;
@@ -54,6 +54,14 @@ export interface BundleVerdict {
   unpinnedKeys: string[];
 }
 
+/** The ML-DSA-87 leg of a hybrid seal (as `value`) or checkpoint (as `signature`), over the same message as the Ed25519 leg. */
+export interface PostQuantumLeg {
+  algorithm: "ml-dsa-87";
+  keyId: string;
+  value?: string;
+  signature?: string;
+}
+
 export interface SignedCheckpoint {
   kind: "ripae-checkpoint@v1";
   treeSize: number;
@@ -61,6 +69,24 @@ export interface SignedCheckpoint {
   issuedAt: string;
   keyId: string;
   signature: string;
+  pq?: PostQuantumLeg;
+}
+
+/**
+ * The ML-DSA leg of a seal or checkpoint. No leg is `present: false`, which is fine unless a post-quantum leg is required. A leg that
+ * is there must name ML-DSA-87, be signed by a key in the list that names that algorithm, and hold. A bad leg is never ignored.
+ */
+function postQuantumLeg(
+  leg: unknown,
+  field: "value" | "signature",
+  keyFor: (keyId: unknown) => BundleKey | undefined,
+  holds: (key: BundleKey, signature: string) => boolean,
+): { ok: boolean; present: boolean; key?: BundleKey } {
+  if (leg === undefined) return { ok: true, present: false };
+  if (!isObject(leg) || leg.algorithm !== "ml-dsa-87" || typeof leg[field] !== "string") return { ok: false, present: true };
+  const key = keyFor(leg.keyId);
+  if (key === undefined || key.algorithm !== "ml-dsa-87") return { ok: false, present: true };
+  return { ok: holds(key, leg[field] as string), present: true, key };
 }
 
 export const CONSISTENCY_CHECKS = ["older", "newer", "extends"] as const;
@@ -71,7 +97,7 @@ export type ConsistencyCheck = (typeof CONSISTENCY_CHECKS)[number];
  * Checks that a later checkpoint extends an earlier one: both are signed by a key you hold, and the proof shows
  * the earlier ledger is a prefix of the later one. A rewritten or dropped entry fails `extends`.
  */
-export function verifyConsistency(input: { older: SignedCheckpoint; newer: SignedCheckpoint; proof: readonly string[]; keys: readonly BundleKey[] }): {
+export function verifyConsistency(input: { older: SignedCheckpoint; newer: SignedCheckpoint; proof: readonly string[]; keys: readonly BundleKey[]; requirePostQuantum?: boolean }): {
   valid: boolean;
   checks: Record<ConsistencyCheck, boolean>;
   failed: ConsistencyCheck | null;
@@ -82,7 +108,12 @@ export function verifyConsistency(input: { older: SignedCheckpoint; newer: Signe
     const key = input.keys.find((entry) => entry.keyId === checkpoint.keyId && sha256(entry.publicKey) === entry.keyId);
     const ok = isObject(checkpoint) && (checkpoint.kind === "ripae-checkpoint@v1" || checkpoint.kind === PREVIOUS_KINDS.checkpoint) && key !== undefined && checkpointHolds(key, checkpoint, checkpoint.signature);
     if (!ok) notes.push(`The ${which} checkpoint is not signed by one of the keys given.`);
-    return ok;
+    const leg = ok
+      ? postQuantumLeg(checkpoint.pq, "signature", (keyId) => input.keys.find((entry) => entry.keyId === keyId && sha256(entry.publicKey) === entry.keyId), (pqKey, value) => checkpointHolds(pqKey, checkpoint, value, "ml-dsa-87"))
+      : { ok: true, present: true };
+    if (!leg.ok) notes.push(`The ${which} checkpoint's post-quantum signature does not hold.`);
+    else if (ok && !leg.present && input.requirePostQuantum) notes.push(`The ${which} checkpoint carries no post-quantum signature, and one was required.`);
+    return ok && leg.ok && (leg.present || !input.requirePostQuantum);
   };
   const older = signed(input.older, "earlier");
   const newer = signed(input.newer, "later");
@@ -100,16 +131,17 @@ export function checkpointMessage(checkpoint: { kind: string; treeSize: number; 
 
 /** A checkpoint signed after the rename uses its Ripae kind. One signed before it verifies under the previous kind. */
 /** The checkpoint names no algorithm. The key that signed it does, and a key that names none is Ed25519. */
-function checkpointHolds(key: BundleKey, checkpoint: { kind: string; treeSize: number; rootHash: string; issuedAt: string }, signature: string): boolean {
+function checkpointHolds(key: BundleKey, checkpoint: { kind: string; treeSize: number; rootHash: string; issuedAt: string }, signature: string, algorithm: unknown = key.algorithm): boolean {
   const fields = { treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt };
-  return [checkpoint.kind, "ripae-checkpoint@v1", PREVIOUS_KINDS.checkpoint].some((kind) => algorithmHolds(key.algorithm, key.publicKey, canonicalJson({ kind, ...fields }), signature));
+  return [checkpoint.kind, "ripae-checkpoint@v1", PREVIOUS_KINDS.checkpoint].some((kind) => algorithmHolds(algorithm, key.publicKey, canonicalJson({ kind, ...fields }), signature));
 }
 
 /**
  * The seven checks in docs/record-bundle.md. Every check runs. `failed` names the first that did not hold.
  * With `pinnedKeys`, a key used by the bundle and not pinned fails `keys`. Without it, those keys are listed as unpinned.
+ * A seal or checkpoint that carries an ML-DSA-87 leg must hold under it too. With `requirePostQuantum`, both must carry one.
  */
-export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: readonly string[] } = {}): BundleVerdict {
+export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: readonly string[]; requirePostQuantum?: boolean } = {}): BundleVerdict {
   const notes: string[] = [];
   const record = isObject(bundle?.record) ? bundle.record : {};
   const keys = Array.isArray(bundle?.keys) ? bundle.keys.filter((key) => isObject(key) && typeof key.keyId === "string" && typeof key.publicKey === "string") : [];
@@ -138,6 +170,11 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
     sealKey !== undefined &&
     typeof seal.value === "string" &&
     algorithmHolds(seal.algorithm, sealKey.publicKey, canonicalJson(unsigned), seal.value);
+  const sealPq = postQuantumLeg(seal.pq, "value", keyFor, (key, value) => algorithmHolds("ml-dsa-87", key.publicKey, canonicalJson(unsigned), value));
+  if (sealPq.key) used.add(sealPq.key.publicKey);
+  if (!sealPq.ok) notes.push("Ripae's post-quantum signature on this record does not hold.");
+  else if (!sealPq.present && options.requirePostQuantum) notes.push("This record's seal carries no post-quantum signature, and one was required.");
+  const sealWhole = sealOk && sealPq.ok && (sealPq.present || !options.requirePostQuantum);
   if (!sealOk) notes.push("Ripae's seal does not hold over this record.");
 
   const parties = Array.isArray(record.parties) ? record.parties.filter((party): party is string => typeof party === "string") : [];
@@ -196,9 +233,16 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
     (checkpoint.kind === "ripae-checkpoint@v1" || checkpoint.kind === PREVIOUS_KINDS.checkpoint) &&
     checkpointKey !== undefined &&
     checkpointHolds(checkpointKey, checkpoint, checkpoint.signature);
+  const checkpointPq = checkpoint
+    ? postQuantumLeg(checkpoint.pq, "signature", keyFor, (key, value) => checkpointHolds(key, checkpoint as SignedCheckpoint, value, "ml-dsa-87"))
+    : { ok: true, present: false, key: undefined };
+  if (checkpointPq.key) used.add(checkpointPq.key.publicKey);
+  if (!checkpointPq.ok) notes.push("The checkpoint's post-quantum signature does not hold.");
+  else if (checkpoint && !checkpointPq.present && options.requirePostQuantum) notes.push("The checkpoint carries no post-quantum signature, and one was required.");
+  const checkpointWhole = checkpointOk && checkpointPq.ok && (checkpointPq.present || !options.requirePostQuantum);
   if (!checkpointOk) notes.push("The checkpoint is not signed by a Ripae key in the bundle.");
 
-  const ripaeKeys = new Set([sealKey?.publicKey, checkpointKey?.publicKey, ...signatures.filter((entry) => ATTESTED.has(String(entry.assurance))).map((entry) => String(entry.publicKey))].filter((key): key is string => typeof key === "string"));
+  const ripaeKeys = new Set([sealKey?.publicKey, sealPq.key?.publicKey, checkpointKey?.publicKey, checkpointPq.key?.publicKey, ...signatures.filter((entry) => ATTESTED.has(String(entry.assurance))).map((entry) => String(entry.publicKey))].filter((key): key is string => typeof key === "string"));
   const unpinnedKeys = options.pinnedKeys ? [...ripaeKeys].filter((key) => !options.pinnedKeys?.includes(key)) : [...ripaeKeys];
   const keysOk = options.pinnedKeys ? unpinnedKeys.length === 0 : true;
   if (!options.pinnedKeys) notes.push("Ripae's keys were taken from the bundle. Pin them from a published source to rely on them.");
@@ -206,11 +250,11 @@ export function verifyBundle(bundle: RecordBundle, options: { pinnedKeys?: reado
 
   const checks: Record<BundleCheck, boolean> = {
     entry: entryOk,
-    seal: sealOk,
+    seal: sealWhole,
     signatures: signaturesOk,
     content: contentOk,
     inclusion: inclusionOk,
-    checkpoint: checkpointOk,
+    checkpoint: checkpointWhole,
     keys: keysOk,
   };
   const failed = BUNDLE_CHECKS.find((check) => !checks[check]) ?? null;

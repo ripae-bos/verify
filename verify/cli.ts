@@ -23,12 +23,14 @@ import {
  */
 const safe = (value: unknown): string => String(value).replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-const [file, ...rest] = process.argv.slice(2);
+const [file, ...given] = process.argv.slice(2);
+const requirePostQuantum = given.includes("--require-post-quantum");
+const rest = given.filter((argument) => argument !== "--require-post-quantum");
 const options = new Map<string, string>();
 for (let index = 0; index < rest.length; index += 2) options.set(rest[index] ?? "", rest[index + 1] ?? "");
 const known = [...options.keys()].every((flag) => flag === "--keys" || flag === "--disclose") && [...options.values()].every(Boolean);
 if (!file || !known) {
-  console.error("usage: npx @ripae/verify <bundle.json> [--keys <keys.json path or URL>] [--disclose <disclosure.json with path, value, salt>]");
+  console.error("usage: npx @ripae/verify <bundle.json> [--keys <keys.json path or URL>] [--disclose <disclosure.json with path, value, salt>] [--require-post-quantum]");
   process.exit(2);
 }
 
@@ -52,7 +54,7 @@ if (parsed.kind === "ripae-reputation@v1" || parsed.kind === "ripae-reputation@v
 
 const bundle = parsed as RecordBundle;
 const pinnedKeys = keysAt ? (await loadKeys(keysAt)).publicKeys : undefined;
-const verdict = verifyBundle(bundle, pinnedKeys ? { pinnedKeys } : {});
+const verdict = verifyBundle(bundle, { ...(pinnedKeys ? { pinnedKeys } : {}), ...(requirePostQuantum ? { requirePostQuantum } : {}) });
 
 for (const [check, held] of Object.entries(verdict.checks)) console.log(`${held ? "holds " : "FAILS "} ${check}`);
 for (const note of verdict.notes) console.log(`note   ${note}`);
